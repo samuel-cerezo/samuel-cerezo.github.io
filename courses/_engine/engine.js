@@ -173,6 +173,7 @@ const extApi = {
   root, api: (path, opts) => api(path, opts), apiUrl, apiBase: API,
   setData: (d) => { data = d; },
   hasTeacher: () => Boolean(token()),
+  fetchAuth: (path) => fetch(apiUrl(path), { headers: { Authorization: `Bearer ${token()}` } }),
   saveSession: (session) => store.set(TOKEN_KEY, session, sessionStorage),
   clearSession: () => store.del(TOKEN_KEY, sessionStorage),
   async reload() {
