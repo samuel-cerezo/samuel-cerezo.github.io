@@ -3,7 +3,8 @@
 // Los textos propios del curso vienen de `look` en course.yaml. Contenido siempre escapado con esc().
 // Generado a partir del frontend antiguo; el estado del laboratorio y del promemoria se guarda en este dispositivo.
 const V = new URL(import.meta.url).search; // ?v= del motor (evita cachés antiguas)
-const { mountSheetLab, restore: restoreSheet, EXERCISES, sheetOf, taskStatus } = await import(`./sheet-lab.js${V}`);
+const { restore: restoreSheet, EXERCISES, sheetOf, taskStatus } = await import(`./sheet-lab.js${V}`);
+const { mountPcLab: mountSheetLab } = await import(`./pc-lab.js${V}`);
 const attestato = await import(`./attestato.js${V}`);
 const { newLab, openFolder, addFolder, rename, cut, paste, tasks, restoreLab, goUp } = await import(`./file-lab.js${V}`);
 
@@ -157,7 +158,7 @@ function renderNavigation() {
   document.getElementById('lesson-navigation').innerHTML = content.lessons.map((l) => `<a class="nav-link ${current.page === 'lesson' && current.id === l.id ? 'active' : ''}" href="#lezione-${l.id}" ${current.page === 'lesson' && current.id === l.id ? 'aria-current="page"' : ''}><span class="nav-num">${String(l.id).padStart(2, '0')}</span><span>${esc(l.shortTitle)}</span>${isDone(l.id) ? `<span class="nav-done" aria-label="Completata">${icon('check')}</span>` : ''}</a>`).join('');
   let tools = document.getElementById('course-tools');
   if (!tools) { tools = document.createElement('div'); tools.id = 'course-tools'; document.querySelector('nav').append(tools); }
-  tools.innerHTML = `<a class="nav-link ${current.page === 'materials' ? 'active' : ''}" href="#materiali">${icon('download')} Materiali e PDF</a><a class="nav-link ${current.page === 'certificate' ? 'active' : ''}" href="#attestato">${icon('check')} Il tuo attestato</a>${A.hasLab ? `<a class="nav-link ${current.page === 'lab' ? 'active' : ''}" href="#laboratorio">${icon('computer')} ${esc(look.lab_nav||'Laboratorio PC')}</a>` : ''}${content.canManage ? `<a class="nav-link teacher-link ${current.page === 'slides' ? 'active' : ''}" href="#presentazione">${icon('computer')} Materiale per la presentazione</a>` : ''}<a class="nav-link ${content.canManage ? '' : 'teacher-link '}${current.page === 'admin' ? 'active' : ''}" href="#docente">${icon('pencil')} ${content.canManage ? 'Area docente' : 'Accesso docente'}</a>`;
+  tools.innerHTML = `<a class="nav-link ${current.page === 'materials' ? 'active' : ''}" href="#materiali">${icon('download')} Materiali e PDF</a><a class="nav-link ${current.page === 'certificate' ? 'active' : ''}" href="#attestato">${icon('check')} Il tuo attestato</a>${A.hasLab ? `<a class="nav-link ${current.page === 'lab' ? 'active' : ''}" href="#laboratorio">${icon('computer')} ${esc(look.lab_nav||'Laboratorio PC')}${labKind === 'sheet' && labIsDone() ? ' <span class="nav-done" title="Completato">✓</span>' : ''}</a>` : ''}${content.canManage ? `<a class="nav-link teacher-link ${current.page === 'slides' ? 'active' : ''}" href="#presentazione">${icon('computer')} Materiale per la presentazione</a>` : ''}<a class="nav-link ${content.canManage ? '' : 'teacher-link '}${current.page === 'admin' ? 'active' : ''}" href="#docente">${icon('pencil')} ${content.canManage ? 'Area docente' : 'Accesso docente'}</a>`;
   for (const [selector, active] of [['.home-link', current.page === 'home'], ['.help-link', current.page === 'help']]) {
     const link = document.querySelector(selector);
     link.classList.toggle('active', active);
@@ -265,6 +266,7 @@ function parseRoute() {
   if (certLink) { if (!storage.get(certReqKey(), null)) storage.set(certReqKey(), { id: certLink[1], status: 'pending', name: '' }); return { page: 'certificate' }; }
   if (hash === 'attestato') return { page: 'certificate' };
   if (hash === 'laboratorio' && A.hasLab) return { page: 'lab' };
+  if (hash === 'pc-lab' && A.hasLab && labKind === 'sheet') return { page: 'pclab' };
   if (hash === 'docente') return { page: 'admin' };
   if (hash === 'presentazione') return { page: 'slides' };
   const byKey = hash.match(/^lezione\/(.+)$/); // enlaces del motor básico: #lezione/<id>
@@ -272,14 +274,20 @@ function parseRoute() {
   const match = hash.match(/^lezione-(\d+)(?:\/(pratica|scheda|quiz))?$/);
   return match ? { page: 'lesson', id: Number(match[1]), tab: match[2] || 'guida' } : { page: 'home' };
 }
+function mountPcPage() {
+  document.body.classList.toggle('pc-standalone', current.page === 'pclab');
+  if (current.page !== 'pclab') return;
+  const closeWin = () => { window.close(); setTimeout(() => { location.hash = '#laboratorio'; }, 150); };
+  mountSheetLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', icon: { back: icon('back') }, standalone: true, onClose: closeWin });
+}
 function route(isFirst = false) {
   const previous = current;
   current = parseRoute();
   if (previous.id !== current.id) step = 0;
   renderNavigation();
   const lessonPage = () => (availableLesson(current.id) ? lesson(availableLesson(current.id)) : '<div class="objective-box"><h1>Un passo alla volta.</h1><p>Questa lezione non è ancora disponibile. Il docente la aprirà durante il corso.</p><a class="btn btn-primary" href="#home">Torna al corso</a></div>');
-  main.innerHTML = current.page === 'lab' ? labPage() : current.page === 'help' ? help() : current.page === 'materials' ? materialsPage() : current.page === 'certificate' ? certificatePage() : current.page === 'admin' ? adminPage() : current.page === 'slides' ? slidesPage() : current.page === 'lesson' ? lessonPage() : home();
-  if (current.page === 'lab' && labKind === 'sheet') mountSheetLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', icon: { back: icon('back') } });
+  main.innerHTML = current.page === 'pclab' ? '<div id="sheet-root"></div>' : current.page === 'lab' ? labPage() : current.page === 'help' ? help() : current.page === 'materials' ? materialsPage() : current.page === 'certificate' ? certificatePage() : current.page === 'admin' ? adminPage() : current.page === 'slides' ? slidesPage() : current.page === 'lesson' ? lessonPage() : home();
+  mountPcPage();
   if (current.page === 'certificate') { bindCertificate(); refreshCertificate(); }
   const names = { certificate: 'Il tuo attestato', lab: look.lab_nav || 'Laboratorio PC', help: 'Hai bisogno di aiuto?', materials: 'Materiali e PDF', admin: 'Area docente', slides: 'Materiale per la presentazione' };
   document.title = `${current.page === 'lesson' ? `Lezione ${current.id} · ${availableLesson(current.id)?.shortTitle || 'Lezione non disponibile'}` : names[current.page] || content.raw.course.title} · ${content.raw.course.organization || content.raw.course.title}`;
@@ -410,8 +418,14 @@ function bindCertificate() {
   });
 }
 
+const PC_LAB_URL = () => `${location.pathname}${location.search}#pc-lab`;
+function sheetLauncher(){
+  const done = labIsDone(), st = restoreSheet(storage.get(labKey + '-sheet', null));
+  const n = EXERCISES.filter((ex) => taskStatus(ex, sheetOf(st, ex)).every((t) => t.done)).length;
+  return `<a class="breadcrumb" href="#home">${icon('back')} Torna al corso</a><div class="lab-heading"><div><p class="eyebrow">LABORATORIO EXCEL · PC VIRTUALE</p><h1>Il tuo computer<br>di prova.</h1><p class="intro">Un computer simulato con il desktop e il programma Excel, dove esercitarti senza paura di sbagliare. Si apre in una finestra a parte: quando hai finito, torna qui.</p></div></div><section class="lab-task-panel pc-launch"><p class="lab-status ${done ? 'done' : ''}" role="status">${done ? '✓ Laboratorio completato' : `${n} di ${EXERCISES.length} esercizi completati`}</p><p>${done ? 'Hai svolto tutti gli esercizi: il laboratorio risulta completato e conta per l’attestato. Puoi riaprirlo quando vuoi per riprovare.' : 'Apri il laboratorio, fai doppio clic sul file di ogni esercizio e segui i passaggi. I progressi si salvano da soli.'}</p><a class="btn btn-primary" id="open-pc-lab" href="${esc(PC_LAB_URL())}" target="pc-lab-window" rel="opener">${icon('computer')} ${done ? 'Riapri' : 'Apri'} il laboratorio in una finestra</a></section>`;
+}
 function labPage(){
-  if(labKind==='sheet')return '<div id="sheet-root"></div>';
+  if(labKind==='sheet')return sheetLauncher();
   const progress=tasks(lab),next=progress.findIndex(t=>!t.done),count=progress.filter(t=>t.done).length;
  const selected=lab.nodes.find(n=>n.id===lab.selected),folder=lab.nodes.find(n=>n.id===lab.location);
  const visible=lab.nodes.filter(n=>n.parent===lab.location);
@@ -434,6 +448,9 @@ function openSelected(){
 
 
 function wire() {
+  const refresh = () => { if (document.hidden || !content || current.page === 'pclab' || labKind !== 'sheet') return; if (['lab', 'home', 'certificate'].includes(current.page) && !document.activeElement?.closest?.('form,input,textarea')) route(true); };
+  window.addEventListener('storage', (e) => { if (e.key === labKey + '-sheet') refresh(); });
+  document.addEventListener('visibilitychange', refresh); window.addEventListener('focus', refresh);
   document.addEventListener('click', (e) => {
     if (e.target.closest('#menu-toggle')) { const open = document.body.classList.toggle('nav-open'); document.getElementById('menu-toggle').setAttribute('aria-expanded', String(open)); return; }
     if (e.target.closest('.sidebar a')) { document.body.classList.remove('nav-open'); document.getElementById('menu-toggle')?.setAttribute('aria-expanded', 'false'); }
@@ -569,6 +586,11 @@ function boot(api) {
     link.id = 'sheet-lab-css'; link.rel = 'stylesheet'; link.href = new URL(`./sheet-lab.css${V}`, import.meta.url).href;
     document.head.append(link);
   }
+  if (!document.getElementById('pc-lab-css')) {
+    const link = document.createElement('link');
+    link.id = 'pc-lab-css'; link.rel = 'stylesheet'; link.href = new URL(`./pc-lab.css${V}`, import.meta.url).href;
+    document.head.append(link);
+  }
 }
 
 let wired = false;
@@ -586,8 +608,8 @@ export async function mountOffline(api, retry) {
   if (!wired) { wired = true; wire(); }
   route = (isFirst) => {
     current = parseRoute(); renderNavigation();
-    main.innerHTML = current.page === 'lab' ? labPage() : '<div class="objective-box"><h1>Le lezioni torneranno tra poco.</h1><p>Il collegamento ai materiali non risponde. Puoi intanto esercitarti nel laboratorio PC.</p><a class="btn btn-primary" href="#laboratorio">Apri il laboratorio PC</a> <button class="btn btn-secondary" id="reload" type="button">Riprova</button></div>';
-    if (current.page === 'lab' && labKind === 'sheet') mountSheetLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', icon: { back: icon('back') } });
+    main.innerHTML = current.page === 'pclab' ? '<div id="sheet-root"></div>' : current.page === 'lab' ? labPage() : '<div class="objective-box"><h1>Le lezioni torneranno tra poco.</h1><p>Il collegamento ai materiali non risponde. Puoi intanto esercitarti nel laboratorio PC.</p><a class="btn btn-primary" href="#laboratorio">Apri il laboratorio PC</a> <button class="btn btn-secondary" id="reload" type="button">Riprova</button></div>';
+    mountPcPage();
     document.getElementById('reload')?.addEventListener('click', () => location.reload());
   };
   route(true);
