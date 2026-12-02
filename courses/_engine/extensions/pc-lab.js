@@ -33,7 +33,125 @@ export const PC_HELP = {
     'Clicca E2 e scrivi =SOMMA.SE($A$2:$A$7;D2;$B$2:$B$7), poi Invio.',
     'Seleziona E2:E4 e usa Home › Riempi › In basso (o il quadratino verde di E2).',
   ],
+  grafico: [
+    'Seleziona A1:B5 (trascina con il mouse oppure scrivi A1:B5 nella Casella nome), poi Inserisci › Istogramma.',
+    'Scrivi un nuovo numero in una cella della colonna B (per esempio B3): il grafico si aggiorna da solo.',
+    'Seleziona di nuovo A1:B5 e scegli Inserisci › Grafico a torta.',
+  ],
 };
+
+export const BOOK_FILE = 'Laboratorio_Excel.xlsx';
+export const SHEET_NAMES = { forniture: 'Forniture', iva: 'IVA', ordina: 'Inventario', se: 'Procedure', 'somma-se': 'Ordini', grafico: 'Presenze' };
+export const FUNCS = [
+  ['SOMMA', 'Somma i numeri di un intervallo', 'num1; [num2]; …'],
+  ['MEDIA', 'Calcola la media dei numeri', 'num1; [num2]; …'],
+  ['MIN', 'Trova il numero più piccolo', 'num1; [num2]; …'],
+  ['MAX', 'Trova il numero più grande', 'num1; [num2]; …'],
+  ['CONTA.NUMERI', 'Conta le celle che contengono numeri', 'val1; [val2]; …'],
+  ['CONTA.VALORI', 'Conta le celle non vuote', 'val1; [val2]; …'],
+  ['ARROTONDA', 'Arrotonda un numero', 'num; num_cifre'],
+  ['SE', 'Sceglie tra due risultati in base a una condizione', 'test; se_vero; [se_falso]'],
+  ['SE.ERRORE', 'Mostra un altro valore se c’è un errore', 'valore; se_errore'],
+  ['CONTA.SE', 'Conta le celle che rispettano un criterio', 'intervallo; criterio'],
+  ['SOMMA.SE', 'Somma le celle che rispettano un criterio', 'intervallo; criterio; [int_somma]'],
+  ['E', 'VERO se tutte le condizioni sono vere', 'val1; [val2]; …'],
+  ['O', 'VERO se almeno una condizione è vera', 'val1; [val2]; …'],
+];
+const strip = (t) => t.replace(/"(?:[^"]|"")*"/g, (m) => ' '.repeat(m.length));
+/** Funciones que empiezan por lo que se está escribiendo tras «=», «(», «;» u operador. */
+export function suggestions(text, caret = text.length) {
+  if (!text.startsWith('=')) return [];
+  const m = /(?:^=|[(;+\-*/^&<>=])\s*([A-Za-z][A-Za-z.]*)$/.exec(strip(text.slice(0, caret)));
+  if (!m) return [];
+  const p = m[1].toUpperCase();
+  return FUNCS.filter((f) => f[0].startsWith(p)).map((f) => ({ name: f[0], desc: f[1], prefix: m[1] }));
+}
+export function applySuggestion(text, caret, name) {
+  const m = /([A-Za-z][A-Za-z.]*)$/.exec(text.slice(0, caret));
+  const start = caret - (m ? m[1].length : 0);
+  const out = `${text.slice(0, start)}${name}(`;
+  return { text: out + text.slice(caret), caret: out.length };
+}
+/** Ayuda de sintaxis de la función en la que está el cursor: {name, args, arg}. */
+export function hintFor(text, caret = text.length) {
+  if (!text.startsWith('=')) return null;
+  const t = strip(text.slice(0, caret)), stack = [];
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '(') { const m = /([A-Za-z][A-Za-z.]*)$/.exec(t.slice(0, i)); stack.push({ name: m ? m[1].toUpperCase() : '', arg: 0 }); }
+    else if (t[i] === ')') stack.pop();
+    else if (t[i] === ';' && stack.length) stack[stack.length - 1].arg++;
+  }
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const f = FUNCS.find((x) => x[0] === stack[i].name);
+    if (f) { const args = f[2].split('; '); return { name: f[0], args, arg: Math.min(stack[i].arg, args.length - 1) }; }
+  }
+  return null;
+}
+export const REF_COLORS = ['#2e75b6', '#c00000', '#7030a0', '#00a050', '#ed7d31', '#bf9000'];
+/** Referencias y rangos de una fórmula, cada uno con su color (como Excel mientras se edita). */
+export function formulaRefs(text) {
+  if (!text.startsWith('=')) return [];
+  const re = /(^|[^A-Za-z0-9.$_])(\$?[A-La-l]\$?\d{1,3})(?::(\$?[A-La-l]\$?\d{1,3}))?(?![A-Za-z0-9(])/g, t = strip(text), out = [];
+  for (let m; (m = re.exec(t));) {
+    const a = m[2].replace(/\$/g, '').toUpperCase(), b = (m[3] || m[2]).replace(/\$/g, '').toUpperCase();
+    if (!parseRef(a) || !parseRef(b)) continue;
+    out.push({ a, b, color: REF_COLORS[out.length % REF_COLORS.length] });
+    re.lastIndex = m.index + m[0].length - 0;
+  }
+  return out;
+}
+/** Datos de un gráfico: categorías (1.ª columna) y series (resto). La 1.ª fila es encabezado si es texto. */
+export function chartData(sheet, range) {
+  const [a, b] = range.split(':'), g = rangeOf(a, b);
+  const txt = (c, r) => { const v = valueOf(sheet, refName(c, r)); return typeof v === 'string' && v !== ''; };
+  const single = g.c1 === g.c2;
+  const first = single ? g.c1 : g.c1 + 1;
+  let header = true;
+  for (let c = first; c <= g.c2; c++) if (!txt(c, g.r1)) header = false;
+  const rows = []; for (let r = g.r1 + (header ? 1 : 0); r <= g.r2; r++) rows.push(r);
+  const num = (c, r) => { const v = valueOf(sheet, refName(c, r)); return typeof v === 'number' ? v : 0; };
+  const categories = rows.map((r, i) => (single ? String(i + 1) : display(sheet, refName(g.c1, r))));
+  const series = [];
+  for (let c = first; c <= g.c2; c++) series.push({ name: header ? display(sheet, refName(c, g.r1)) : `Serie${series.length + 1}`, values: rows.map((r) => num(c, r)) });
+  return { categories, series };
+}
+export const CHART_COLORS = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
+const nice = (max) => { if (max <= 0) return 1; const p = 10 ** Math.floor(Math.log10(max)), f = max / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+export function chartSvg(sheet, chart) {
+  const d = chartData(sheet, chart.range), W = 380, H = 250, L = 44, R = 12, T = 34, B = 52 + (d.series.length > 1 || chart.type === 'pie' ? 14 : 0);
+  const title = d.series.length === 1 ? d.series[0].name : 'Titolo del grafico';
+  const fmt = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+  const parts = [`<text x="${W / 2}" y="20" text-anchor="middle" class="ch-title">${esc(title)}</text>`];
+  const n = d.categories.length;
+  if (!n || !d.series.length) return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico vuoto"><text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="ch-lab">Nessun dato</text></svg>`;
+  if (chart.type === 'pie') {
+    const vals = d.series[0].values.map((v) => Math.max(0, v)), tot = vals.reduce((x, y) => x + y, 0) || 1, cx = W / 2, cy = T + 78, r = 74;
+    let ang = -Math.PI / 2;
+    vals.forEach((v, i) => {
+      const a2 = ang + (v / tot) * Math.PI * 2, large = a2 - ang > Math.PI ? 1 : 0;
+      const pt = (a) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
+      if (v > 0) parts.push(vals.filter((x) => x > 0).length === 1 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${CHART_COLORS[i % 6]}"/>` : `<path d="M${cx} ${cy} L${pt(ang)} A${r} ${r} 0 ${large} 1 ${pt(a2)}Z" fill="${CHART_COLORS[i % 6]}" stroke="#fff" stroke-width="1.5"/>`);
+      if (v / tot > 0.06) { const mid = (ang + a2) / 2; parts.push(`<text x="${(cx + r * 0.62 * Math.cos(mid)).toFixed(1)}" y="${(cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1)}" text-anchor="middle" class="ch-pct">${Math.round((v / tot) * 100)}%</text>`); }
+      ang = a2;
+    });
+    const lx = (i) => 14 + (i % 3) * 120, ly = (i) => H - 26 + Math.floor(i / 3) * 14;
+    d.categories.forEach((c, i) => parts.push(`<rect x="${lx(i)}" y="${ly(i) - 8}" width="9" height="9" fill="${CHART_COLORS[i % 6]}"/><text x="${lx(i) + 13}" y="${ly(i)}" class="ch-lab">${esc(c.slice(0, 14))}</text>`));
+    return `<svg viewBox="0 0 ${W} ${H + Math.floor((n - 1) / 3) * 14 - 14}" role="img" aria-label="Grafico a torta">${parts.join('')}</svg>`;
+  }
+  const max = nice(Math.max(...d.series.flatMap((x) => x.values), 0)), min0 = Math.min(0, ...d.series.flatMap((x) => x.values));
+  const lo = min0 < 0 ? -nice(-min0) : 0, pw = W - L - R, ph = H - T - B, y = (v) => T + ph - ((v - lo) / (max - lo)) * ph, slot = pw / n;
+  for (let i = 0; i <= 5; i++) { const v = lo + ((max - lo) * i) / 5; parts.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="ch-grid"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ch-lab">${fmt(v)}</text>`); }
+  d.categories.forEach((c, i) => parts.push(`<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${T + ph + 15}" text-anchor="middle" class="ch-lab">${esc(c.slice(0, Math.max(3, Math.floor(slot / 6))))}</text>`));
+  if (chart.type === 'line') {
+    d.series.forEach((sr, k) => { const pts = sr.values.map((v, i) => `${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`); parts.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${CHART_COLORS[k % 6]}" stroke-width="2.5"/>${pts.map((q) => `<circle cx="${q.split(',')[0]}" cy="${q.split(',')[1]}" r="3.5" fill="${CHART_COLORS[k % 6]}"/>`).join('')}`); });
+  } else {
+    const bw = Math.min(46, (slot * 0.7) / d.series.length);
+    d.series.forEach((sr, k) => sr.values.forEach((v, i) => { const x0 = L + slot * (i + 0.5) - (bw * d.series.length) / 2 + bw * k, yy = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)); parts.push(`<rect x="${x0.toFixed(1)}" y="${(v >= 0 ? yy : y(0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${CHART_COLORS[k % 6]}"/>`); }));
+  }
+  parts.push(`<line x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="ch-axis"/>`);
+  if (d.series.length > 1) d.series.forEach((sr, k) => parts.push(`<rect x="${L + k * 100}" y="${H - 14}" width="9" height="9" fill="${CHART_COLORS[k % 6]}"/><text x="${L + k * 100 + 13}" y="${H - 6}" class="ch-lab">${esc(sr.name.slice(0, 12))}</text>`));
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${chart.type === 'line' ? 'Grafico a linee' : 'Grafico a colonne'}">${parts.join('')}</svg>`;
+}
 
 const SVG = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -51,6 +169,7 @@ const IC = {
   ar: SVG('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>'),
   table: SVG('<rect x="3" y="5" width="18" height="14"/><path d="M3 10h18M9 5v14"/>'),
   chart: SVG('<path d="M5 20V10m5 10V5m5 15v-8m5 8V8"/>'),
+  line: SVG('<path d="M3 18 9 11l4 4 8-9"/><path d="M3 21h18"/>'),
   pie: SVG('<path d="M12 3v9h9a9 9 0 1 1-9-9Z"/>'),
   page: SVG('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>'),
   eye: SVG('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
@@ -71,7 +190,7 @@ const RIBBON = {
   ],
   Inserisci: [
     ['Tabelle', [['x', 'Tabella', IC.table, 'big dis'], ['x', 'Tabella pivot', IC.table, 'big dis']]],
-    ['Grafici', [['x', 'Istogramma', IC.chart, 'big dis'], ['x', 'Grafico a torta', IC.pie, 'big dis']]],
+    ['Grafici', [['chart:col', 'Istogramma', IC.chart, 'big'], ['chart:line', 'Grafico a linee', IC.line, 'big'], ['chart:pie', 'Grafico a torta', IC.pie, 'big']]],
   ],
   'Layout di pagina': [['Imposta pagina', [['x', 'Margini', IC.page, 'big dis'], ['x', 'Orientamento', IC.page, 'big dis'], ['x', 'Dimensioni', IC.page, 'big dis']]]],
   Formule: [
@@ -108,10 +227,10 @@ export function autoSum(sheet, ref) {
   return n ? `=SOMMA(${refName(p.c - n, p.r)}:${refName(p.c - 1, p.r)})` : null;
 }
 /** Estado del paso a paso, con el paso «apri il file» delante. */
-export function guideSteps(ex, sheet, opened) {
+export function guideSteps(ex, sheet, opened, file = ex.file) {
   const tasks = taskStatus(ex, sheet);
   const help = PC_HELP[ex.id] || [];
-  const steps = [{ title: `Apri il file «${ex.file}»`, help: 'Sul desktop fai doppio clic sul file (sul telefono, toccalo due volte). Si apre Excel.', done: opened }, ...tasks.map((t, i) => ({ ...t, help: help[i] || t.help }))];
+  const steps = [{ title: `Apri il file «${file}»`, help: file === ex.file ? 'Sul desktop fai doppio clic sul file (sul telefono, toccalo due volte). Si apre Excel.' : `Sul desktop fai doppio clic sul file (sul telefono, toccalo due volte). Poi scegli in basso il foglio «${SHEET_NAMES[ex.id]}».`, done: opened }, ...tasks.map((t, i) => ({ ...t, help: help[i] || t.help }))];
   const next = steps.findIndex((s) => !s.done);
   return { steps, next, count: steps.filter((s) => s.done).length };
 }
@@ -130,6 +249,7 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
   const save = () => { st.selected = ui.anchor; storage.set(key, st); };
   const byId = (id) => (id === FREE.id ? FREE : EXERCISES.find((e) => e.id === id));
   const curEx = () => EXERCISES[st.ex];
+  const fileName = () => (ui.win?.book ? BOOK_FILE : winEx()?.file || '');
   const winEx = () => (ui.win ? byId(ui.win.id) : null);
   const winSheet = () => { const e = winEx(); return e ? (st.sheets[e.id] ??= sheetOf(st, e)) : null; };
   const styleOf = (s, ref) => (s.styles ??= {})[ref] || {};
@@ -140,14 +260,14 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
 
   // ----- HTML -----
   const guideHtml = () => {
-    const e = curEx(), s = sheetOf(st, e), g = guideSteps(e, s, st.opened.includes(e.id));
+    const e = curEx(), s = sheetOf(st, e), g = guideSteps(e, s, st.opened.includes(e.id), BOOK_FILE);
     const all = g.count === g.steps.length;
     const nextEx = EXERCISES[st.ex + 1];
     return `<section class="lab-task-panel pc-guide"><h2>${esc(e.title)}</h2><p>${esc(e.intro)}</p><ol>${g.steps.map((t, i) => `<li class="${t.done ? 'done' : g.next === i ? 'current' : ''}"><span>${t.done ? '✓' : i + 1}</span><div><strong>${esc(t.title)}</strong>${g.next === i ? `<p>${esc(t.help)}</p>` : ''}</div></li>`).join('')}</ol><p class="lab-count">${g.count} di ${g.steps.length} passaggi completati</p>${all ? `<div class="lab-success" role="status">Esercizio completato! ${esc(e.success)}</div>` : ''}<div class="pc-guide-actions">${all && nextEx ? `<button class="btn btn-primary" type="button" data-ex="${st.ex + 1}">Vai all’esercizio successivo</button>` : ''}<button class="btn btn-quiet" type="button" data-act="reset">Ricomincia l’esercizio</button></div></section>`;
   };
   const desktopIcons = () => {
     const sel = (id) => (ui.iconSel === id ? ' sel' : '');
-    return `<div class="pc-icons" role="group" aria-label="Icone del desktop"><button type="button" class="pc-icon${sel('app')}" data-icon="app">${appIcon}<span>Excel</span></button>${EXERCISES.map((e) => `<button type="button" class="pc-icon${sel(e.id)}${st.ex === EXERCISES.indexOf(e) ? ' target' : ''}" data-icon="${esc(e.id)}">${fileIcon}<span>${esc(e.file)}</span></button>`).join('')}<button type="button" class="pc-icon${sel('bin')}" data-icon="bin">${binIcon}<span>Cestino</span></button></div>`;
+    return `<div class="pc-icons" role="group" aria-label="Icone del desktop"><button type="button" class="pc-icon${sel('app')}" data-dicon="app">${appIcon}<span>Excel</span></button><button type="button" class="pc-icon${sel('book')} target" data-dicon="book">${fileIcon}<span>${BOOK_FILE}</span></button><button type="button" class="pc-icon${sel('bin')}" data-dicon="bin">${binIcon}<span>Cestino</span></button></div>`;
   };
   const ribbonHtml = () => {
     if (ui.tab === 'File') return `<div class="xl-ribbon xl-file"><p>Il menu File (Salva, Stampa, Opzioni…) non è disponibile in questo laboratorio. I tuoi file reali non vengono toccati.</p></div>`;
@@ -172,6 +292,7 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
     }
     return `<table class="xl-grid" aria-label="Foglio di calcolo simulato">${head}${rows.join('')}</table>`;
   };
+  const chartsHtml = (s) => (s.charts ?? []).map((c) => `<div class="xl-chart${ui.chartSel === c.id ? ' sel' : ''}" data-chart="${esc(c.id)}" style="left:${c.x}px;top:${c.y}px"><div class="xl-chart-bar" data-chart-drag="${esc(c.id)}"><span>${c.type === 'pie' ? 'Grafico a torta' : c.type === 'line' ? 'Grafico a linee' : 'Istogramma'} · ${esc(c.range)}</span><button type="button" data-chart-del="${esc(c.id)}" aria-label="Elimina il grafico">&#10005;</button></div>${chartSvg(s, c)}</div>`).join('');
   const menuHtml = (e, s) => {
     if (!ui.menu) return '';
     const c = ui.menu.col, area = usedArea(s) || { bottom: 1 };
@@ -183,16 +304,16 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
   const windowHtml = () => {
     if (!ui.win) return '';
     const e = winEx(), s = winSheet(), a = parseRef(ui.anchor);
-    const g = guideSteps(curEx(), sheetOf(st, curEx()), st.opened.includes(curEx().id));
+    const g = guideSteps(curEx(), sheetOf(st, curEx()), st.opened.includes(curEx().id), BOOK_FILE);
     const tip = e.id === FREE.id ? 'Cartella di lavoro vuota: prova quello che vuoi.' : g.next >= 0 && e.id === curEx().id ? `Passo ${g.next + 1} di ${g.steps.length}: ${g.steps[g.next].title}` : '';
     const rangeLabel = rangeText(ui.anchor, ui.focus);
-    return `<div class="xl-window${ui.win.max ? ' max' : ''}${ui.win.min ? ' min' : ''}" role="dialog" aria-label="${esc(e.file)} – Excel (simulato)">
-<div class="xl-title"><span class="xl-tl"><span class="xl-logo" aria-hidden="true">${gridIcon}</span><span>Salvataggio automatico</span></span><span class="xl-name">${esc(e.file)} – Excel</span><span class="xl-search"><span aria-hidden="true">⌕</span> Cerca</span><span class="xl-wc"><button type="button" data-win="min" aria-label="Riduci a icona">&#8212;</button><button type="button" data-win="max" aria-label="Ingrandisci o ripristina">${ui.win.max ? '&#10064;' : '&#9744;'}</button><button type="button" data-win="close" class="x" aria-label="Chiudi">&#10005;</button></span></div>
-<div class="xl-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" data-tab="${esc(t)}" class="${t === ui.tab ? 'on' : ''}${t === 'File' ? ' file' : ''}" aria-selected="${t === ui.tab}">${esc(t)}</button>`).join('')}</div>
+    return `<div class="xl-window${ui.win.max ? ' max' : ''}${ui.win.min ? ' min' : ''}" role="dialog" aria-label="${esc(fileName())} – Excel (simulato)">
+<div class="xl-title"><span class="xl-tl"><span class="xl-logo" aria-hidden="true">${gridIcon}</span><span>Salvataggio automatico</span></span><span class="xl-name">${esc(fileName())} – Excel</span><span class="xl-search"><span aria-hidden="true">⌕</span> Cerca</span><span class="xl-wc"><button type="button" data-win="min" aria-label="Riduci a icona">&#8212;</button><button type="button" data-win="max" aria-label="Ingrandisci o ripristina">${ui.win.max ? '&#10064;' : '&#9744;'}</button><button type="button" data-win="close" class="x" aria-label="Chiudi">&#10005;</button></span></div>
+<div class="xl-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" data-xtab="${esc(t)}" class="${t === ui.tab ? 'on' : ''}${t === 'File' ? ' file' : ''}" aria-selected="${t === ui.tab}">${esc(t)}</button>`).join('')}</div>
 ${ribbonHtml()}
-<form class="xl-fbar" id="xl-form" autocomplete="off"><input class="xl-namebox" id="xl-name" value="${esc(rangeLabel)}" aria-label="Casella nome" spellcheck="false" autocapitalize="characters"><span class="xl-fbtns"><button type="button" data-fb="cancel" aria-label="Annulla" class="${ui.editing ? 'on' : ''}">&#10005;</button><button type="submit" aria-label="Conferma" class="${ui.editing ? 'on' : ''}">&#10003;</button><button type="button" data-rb="fx" aria-label="Inserisci funzione" class="fxb">fx</button></span><input class="xl-input" id="xl-input" type="text" maxlength="200" spellcheck="false" autocapitalize="off" aria-label="Barra della formula: contenuto della cella ${ui.anchor}" value="${esc(raw())}"></form>
-<div class="xl-scroll"><div class="xl-gridwrap">${gridHtml(e, s)}${menuHtml(e, s)}</div></div>
-<div class="xl-sheets"><span class="xl-sheettab">Foglio1</span><span class="xl-plus" aria-hidden="true">+</span></div>
+<form class="xl-fbar" id="xl-form" autocomplete="off"><input class="xl-namebox" id="xl-name" value="${esc(rangeLabel)}" aria-label="Casella nome" spellcheck="false" autocapitalize="characters"><span class="xl-fbtns"><button type="button" data-fb="cancel" aria-label="Annulla" class="${ui.editing ? 'on' : ''}">&#10005;</button><button type="submit" aria-label="Conferma" class="${ui.editing ? 'on' : ''}">&#10003;</button><button type="button" data-rb="fx" aria-label="Inserisci funzione" class="fxb">fx</button></span><input class="xl-input" id="xl-input" type="text" maxlength="200" spellcheck="false" autocapitalize="off" aria-label="Barra della formula: contenuto della cella ${ui.anchor}" value="${esc(raw())}"><div class="xl-assist" id="xl-assist"></div></form>
+<div class="xl-scroll"><div class="xl-gridwrap">${gridHtml(e, s)}${menuHtml(e, s)}${chartsHtml(s)}</div></div>
+<div class="xl-sheets">${ui.win.book ? EXERCISES.map((x) => `<button type="button" class="xl-sheettab${x.id === ui.win.id ? ' on' : ''}" data-sheet="${esc(x.id)}">${esc(SHEET_NAMES[x.id])}</button>`).join('') : '<span class="xl-sheettab on">Foglio1</span>'}<span class="xl-plus" aria-hidden="true">+</span></div>
 <div class="xl-status"><span id="xl-msg" role="status">${esc(ui.msg || tip || 'Pronto')}</span><span class="xl-zoom" aria-hidden="true">100%</span></div></div>`;
   };
   const taskbarHtml = () => {
@@ -241,10 +362,11 @@ ${ribbonHtml()}
     if (!ui.point) ui.point = { start: i.value.length };
     i.value = i.value.slice(0, ui.point.start) + text; ui.point.a = a;
     root.querySelector('.xl-cell.sel span')?.replaceChildren(document.createTextNode(i.value));
+    paintRefs();
   };
 
   // ----- edición -----
-  const startEdit = (seed) => { const i = inp(); if (!i) return; ui.editing = true; paintSel(); if (seed !== undefined) i.value = seed; i.focus(); const n = i.value.length; i.setSelectionRange(n, n); };
+  const startEdit = (seed) => { const i = inp(); if (!i) return; ui.editing = true; paintSel(); if (seed !== undefined) i.value = seed; i.focus(); const n = i.value.length; i.setSelectionRange(n, n); refreshEdit(); };
   const commit = (move) => {
     const e = winEx(), s = winSheet(); if (!s) return;
     const text = inp().value.trim();
@@ -256,7 +378,38 @@ ${ribbonHtml()}
     const nx = move === 'right' ? refName(Math.min(COLS, p.c + 1), p.r) : move === 'down' ? refName(p.c, Math.min(ROWS, p.r + 1)) : ui.anchor;
     ui.anchor = ui.focus = nx; save(); render(); focusCell(); void e;
   };
-  const cancel = () => { ui.editing = false; ui.point = null; const i = inp(); if (i) i.value = raw(); paintSel(); focusCell(); };
+  const cancel = () => { ui.editing = false; ui.point = null; const i = inp(); if (i) i.value = raw(); paintSel(); refreshEdit(); focusCell(); };
+
+  // ----- ayuda al escribir: autocompletado, sintaxis y colores de las referencias -----
+  const paintRefs = () => {
+    root.querySelectorAll('.xl-cell').forEach((td) => { td.style.boxShadow = ''; td.style.backgroundColor = ''; });
+    if (!ui.editing || !inp()) return;
+    for (const r of formulaRefs(inp().value)) {
+      const g = rangeOf(r.a, r.b);
+      for (let c = g.c1; c <= g.c2; c++) for (let rw = g.r1; rw <= g.r2; rw++) {
+        const td = root.querySelector(`[data-cell="${refName(c, rw)}"]`); if (!td) continue;
+        const sh = [];
+        if (rw === g.r1) sh.push(`inset 0 2px 0 ${r.color}`); if (rw === g.r2) sh.push(`inset 0 -2px 0 ${r.color}`);
+        if (c === g.c1) sh.push(`inset 2px 0 0 ${r.color}`); if (c === g.c2) sh.push(`inset -2px 0 0 ${r.color}`);
+        td.style.boxShadow = sh.join(','); td.style.backgroundColor = `${r.color}1f`;
+      }
+    }
+  };
+  const updateAssist = () => {
+    const box = root.querySelector('#xl-assist'), i = inp(); if (!box) return;
+    const text = i && ui.editing ? i.value : '', caret = i ? i.selectionStart ?? text.length : 0;
+    ui.sug = suggestions(text, caret); ui.sugIdx = Math.min(ui.sugIdx || 0, Math.max(0, ui.sug.length - 1));
+    const h = hintFor(text, caret);
+    box.innerHTML = (h ? `<div class="xl-hint">${esc(h.name)}(${h.args.map((a, k) => (k === h.arg ? `<b>${esc(a)}</b>` : esc(a))).join('; ')})</div>` : '') + (ui.sug.length ? `<div class="xl-sug" role="listbox">${ui.sug.map((x, k) => `<button type="button" role="option" data-sug="${esc(x.name)}" class="${k === ui.sugIdx ? 'on' : ''}"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></button>`).join('')}</div>` : '');
+  };
+  const refreshEdit = () => { paintRefs(); updateAssist(); };
+  const insertSuggestion = (name) => {
+    const i = inp(); if (!i) return;
+    const r = applySuggestion(i.value, i.selectionStart ?? i.value.length, name);
+    i.value = r.text; i.focus(); i.setSelectionRange(r.caret, r.caret); ui.point = null;
+    root.querySelector('.xl-cell.sel span')?.replaceChildren(document.createTextNode(i.value));
+    refreshEdit();
+  };
 
   // ----- acciones de la cinta -----
   const cellsInRange = () => { const g = rangeOf(ui.anchor, ui.focus), out = []; for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) out.push(refName(c, r)); return out; };
@@ -279,6 +432,18 @@ ${ribbonHtml()}
       if (id === 'fx') { startEdit(inp().value.startsWith('=') ? inp().value : '='); return; }
       if (id.startsWith('fn:')) { startEdit(`=${id.slice(3)}(`); return; }
       if (id === 'sum') { const f = autoSum(s, ui.anchor); if (!f) throw new Error('Seleziona la cella sotto (o a destra) dei numeri da sommare.'); startEdit(f); say('Premi Invio per confermare la formula.'); return; }
+      if (id.startsWith('chart:')) {
+        let a = ui.anchor, b = ui.focus;
+        if (a === b) { const ar = usedArea(s); if (!ar) throw new Error('Scrivi prima i dati da rappresentare.'); a = 'A1'; b = refName(ar.right, ar.bottom); }
+        const g = rangeOf(a, b);
+        if (g.r2 === g.r1) throw new Error('Seleziona i dati da rappresentare, per esempio A1:B5.');
+        const wrap = root.querySelector('.xl-gridwrap'), td = root.querySelector(`[data-cell="${refName(1, Math.min(ROWS, g.r2 + 1))}"]`);
+        const wr = wrap.getBoundingClientRect(), tr = td?.getBoundingClientRect();
+        const cid = 'g' + Date.now().toString(36);
+        (s.charts ??= []).push({ id: cid, type: id.slice(6), range: rangeText(a, b), x: 48 + 36 * (s.charts?.length ?? 0), y: Math.round(tr ? tr.bottom - wr.top + 18 : 120) + 36 * (s.charts?.length ?? 0) });
+        if (s.charts.length > 4) s.charts.shift();
+        ui.chartSel = cid; ui.msg = 'Grafico creato. Trascinalo dalla barra in alto; si aggiorna quando cambi i dati.';
+      } else
       if (id === 'bold') setStyle('b', true, true);
       else if (id === 'italic') setStyle('i', true, true);
       else if (id.startsWith('al-')) setStyle('al', id.slice(3));
@@ -297,31 +462,34 @@ ${ribbonHtml()}
 
   // ----- eventos -----
   const openFile = (id) => {
-    const target = id === 'app' ? FREE.id : id;
-    ui.win = { id: target, min: false, max: window.matchMedia('(max-width: 760px)').matches };
-    ui.tab = 'Home'; ui.anchor = ui.focus = 'A1'; ui.menu = null; ui.editing = false; ui.msg = '';
-    const i = EXERCISES.findIndex((x) => x.id === target);
-    if (i >= 0) { st.ex = i; if (!st.opened.includes(target)) st.opened.push(target); }
+    const book = id === 'book', target = book ? curEx().id : id === 'app' ? FREE.id : id;
+    ui.win = { id: target, book, min: false, max: window.matchMedia('(max-width: 760px)').matches };
+    ui.tab = 'Home'; ui.anchor = ui.focus = 'A1'; ui.menu = null; ui.editing = false; ui.msg = ''; ui.chartSel = null;
+    if (book) for (const x of EXERCISES) if (!st.opened.includes(x.id)) st.opened.push(x.id);
     winSheet(); save(); render(); focusCell();
   };
   root.addEventListener('click', (ev) => {
     const t = ev.target;
-    const icn = t.closest('[data-icon]');
+    const icn = t.closest('[data-dicon]');
     if (icn) {
-      const id = icn.dataset.icon, now = Date.now();
+      const id = icn.dataset.dicon, now = Date.now();
       if (id === 'bin') { ui.iconSel = id; render(); say('Il Cestino è vuoto.'); return; }
       if (ui.iconSel === id && now - ui.lastTap.t < 600) { ui.iconSel = null; openFile(id); return; }
-      ui.iconSel = id; ui.lastTap = { ref: id, t: now }; render(); root.querySelector(`[data-icon="${id}"]`)?.focus();
+      ui.iconSel = id; ui.lastTap = { ref: id, t: now }; render(); root.querySelector(`[data-dicon="${id}"]`)?.focus();
       return;
     }
     if (t.closest('[data-close]')) { onClose?.(); return; }
-    const ex = t.closest('[data-ex]'); if (ex) { st.ex = Number(ex.dataset.ex); save(); render(); return; }
+    const ex = t.closest('[data-ex]'); if (ex) { st.ex = Number(ex.dataset.ex); if (ui.win?.book) { ui.win.id = EXERCISES[st.ex].id; ui.anchor = ui.focus = 'A1'; ui.editing = false; ui.menu = null; } save(); render(); return; }
+    const sh = t.closest('[data-sheet]'); if (sh) { if (ui.editing) commit(); st.ex = EXERCISES.findIndex((x) => x.id === sh.dataset.sheet); ui.win.id = sh.dataset.sheet; ui.anchor = ui.focus = 'A1'; ui.menu = null; ui.editing = false; ui.msg = ''; ui.chartSel = null; winSheet(); save(); render(); return; }
+    const sug = t.closest('[data-sug]'); if (sug) { insertSuggestion(sug.dataset.sug); return; }
+    const cdel = t.closest('[data-chart-del]'); if (cdel) { const s = winSheet(); s.charts = (s.charts ?? []).filter((c) => c.id !== cdel.dataset.chartDel); ui.chartSel = null; save(); render(); return; }
+    const chart = t.closest('[data-chart]'); if (chart) { if (ui.chartSel !== chart.dataset.chart) { ui.chartSel = chart.dataset.chart; root.querySelectorAll('.xl-chart').forEach((c) => c.classList.toggle('sel', c === chart)); } return; }
     const act = t.closest('[data-act]');
-    if (act && act.dataset.act === 'reset') { const e = curEx(); delete st.sheets[e.id]; st.opened = st.opened.filter((x) => x !== e.id); if (ui.win?.id === e.id) ui.win = null; save(); render(); return; }
+    if (act && act.dataset.act === 'reset') { const e = curEx(); delete st.sheets[e.id]; if (ui.win?.id === e.id) { ui.anchor = ui.focus = 'A1'; ui.editing = false; ui.chartSel = null; } save(); render(); return; }
     const tb = t.closest('[data-tb]'); if (tb && ui.win) { ui.win.min = !ui.win.min; render(); return; }
     const w = t.closest('[data-win]');
     if (w) { if (w.dataset.win === 'close') ui.win = null; else if (w.dataset.win === 'min') ui.win.min = true; else ui.win.max = !ui.win.max; ui.menu = null; render(); return; }
-    const tab = t.closest('[data-tab]'); if (tab) { ui.tab = tab.dataset.tab; render(); return; }
+    const tab = t.closest('[data-xtab]'); if (tab) { ui.tab = tab.dataset.xtab; render(); return; }
     const rb = t.closest('[data-rb]'); if (rb) { if (!rb.classList.contains('dis')) run(rb.dataset.rb); else say('Questa funzione non è disponibile nel laboratorio.'); return; }
     const fb = t.closest('[data-fb]'); if (fb) { cancel(); return; }
     const arrow = t.closest('[data-filter-col]');
@@ -358,11 +526,12 @@ ${ribbonHtml()}
   });
   const endDrag = () => { if (ui.drag) { ui.drag = false; if (ui.editing && ui.point) { inp().focus(); } else focusCell(); } };
   root.addEventListener('pointerup', endDrag); root.addEventListener('pointercancel', endDrag);
-  root.addEventListener('focusin', (ev) => { if (ev.target.id === 'xl-input') { ui.editing = true; root.querySelectorAll('.xl-fbtns [data-fb],.xl-fbtns [type=submit]').forEach((b) => b.classList.add('on')); } });
+  root.addEventListener('focusin', (ev) => { if (ev.target.id === 'xl-input') { ui.editing = true; root.querySelectorAll('.xl-fbtns [data-fb],.xl-fbtns [type=submit]').forEach((b) => b.classList.add('on')); refreshEdit(); } });
   root.addEventListener('input', (ev) => {
     if (ev.target.id !== 'xl-input') return;
     ui.editing = true; if (ev.inputType) ui.point = null;
     root.querySelector('.xl-cell.sel span')?.replaceChildren(document.createTextNode(ev.target.value));
+    ui.sugIdx = 0; refreshEdit();
   });
   root.addEventListener('submit', (ev) => {
     if (ev.target.id === 'xl-form') { ev.preventDefault(); if (document.activeElement?.id === 'xl-name') return; commit('down'); }
@@ -374,11 +543,13 @@ ${ribbonHtml()}
       return;
     }
     if (t.id === 'xl-input') {
+      if (ui.sug?.length && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); ui.sugIdx = (ui.sugIdx + (ev.key === 'ArrowDown' ? 1 : ui.sug.length - 1)) % ui.sug.length; updateAssist(); return; }
+      if (ui.sug?.length && ev.key === 'Tab') { ev.preventDefault(); insertSuggestion(ui.sug[ui.sugIdx].name); return; }
       if (ev.key === 'Escape') { ev.preventDefault(); cancel(); } else if (ev.key === 'Tab') { ev.preventDefault(); commit('right'); } else if (ev.key === 'Enter') { ev.preventDefault(); commit('down'); }
       return;
     }
-    const icn = t.closest?.('[data-icon]');
-    if (icn && ev.key === 'Enter') { ev.preventDefault(); const id = icn.dataset.icon; if (id !== 'bin') openFile(id); return; }
+    const icn = t.closest?.('[data-dicon]');
+    if (icn && ev.key === 'Enter') { ev.preventDefault(); const id = icn.dataset.dicon; if (id !== 'bin') openFile(id); return; }
     const cell = t.closest?.('[data-cell]');
     if (!cell) return;
     const p = parseRef(ui.anchor);
@@ -393,6 +564,16 @@ ${ribbonHtml()}
     if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); const s = winSheet(); for (const r of cellsInRange()) delete s.cells[r]; save(); render(); focusCell(); return; }
     if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); startEdit(ev.key); }
   });
+  let cd = null;
+  root.addEventListener('pointerdown', (ev) => {
+    const bar = ev.target.closest('[data-chart-drag]'); if (!bar || ev.target.closest('[data-chart-del]')) return;
+    const el = bar.closest('.xl-chart'), c = (winSheet().charts ?? []).find((x) => x.id === bar.dataset.chartDrag); if (!c) return;
+    cd = { c, el, sx: ev.clientX, sy: ev.clientY, x0: c.x, y0: c.y }; ui.chartSel = c.id; root.querySelectorAll('.xl-chart').forEach((q) => q.classList.toggle('sel', q === el));
+    bar.setPointerCapture?.(ev.pointerId); ev.preventDefault();
+  });
+  root.addEventListener('pointermove', (ev) => { if (!cd) return; cd.c.x = Math.max(0, Math.round(cd.x0 + ev.clientX - cd.sx)); cd.c.y = Math.max(0, Math.round(cd.y0 + ev.clientY - cd.sy)); cd.el.style.left = cd.c.x + 'px'; cd.el.style.top = cd.c.y + 'px'; });
+  const endChart = () => { if (cd) { cd = null; save(); } };
+  root.addEventListener('pointerup', endChart); root.addEventListener('pointercancel', endChart);
   const tick = setInterval(() => { if (!root.isConnected) { clearInterval(tick); return; } const c = clock(), el = root.querySelector('#pc-clock'); if (el) el.innerHTML = `${c.t}<br>${c.d}`; }, 20000);
   render();
   return { state: () => st, ui, open: openFile };

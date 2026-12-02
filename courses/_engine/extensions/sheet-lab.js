@@ -290,6 +290,18 @@ export const EXERCISES = [
     ],
     success: 'I $ bloccano gli intervalli. Senza $, copiando la formula gli intervalli scivolerebbero in basso e i totali sarebbero sbagliati.',
   },
+  {
+    id: 'grafico', lesson: 5, title: 'Il primo grafico', file: 'Presenze.xlsx',
+    intro: 'Trasforma una piccola tabella in un grafico: si capisce meglio a colpo d’occhio.',
+    cols: 4, rows: 6,
+    cells: { A1: 'Servizio', B1: 'Ore', A2: 'Acquisti', B2: '120', A3: 'Economato', B3: '95', A4: 'Personale', B4: '140', A5: 'Protocollo', B5: '80' },
+    tasks: [
+      { title: 'Crea un grafico a colonne', help: 'Seleziona A1:B5 e scegli Inserisci › Istogramma.', done: (s) => (s.charts ?? []).some((c) => c.type === 'col' && /^A1:B5$|^A2:B5$/.test(c.range)) },
+      { title: 'Cambia un numero', help: 'Scrivi un nuovo valore in una cella della colonna B: il grafico si aggiorna da solo.', done: (s) => ['B2', 'B3', 'B4', 'B5'].some((r, i) => s.cells[r] !== ['120', '95', '140', '80'][i]) },
+      { title: 'Prova il grafico a torta', help: 'Seleziona di nuovo A1:B5 e scegli Inserisci › Grafico a torta.', done: (s) => (s.charts ?? []).some((c) => c.type === 'pie') },
+    ],
+    success: 'Il grafico si aggiorna quando cambiano i dati. Scegli il tipo in base a quello che vuoi mostrare: colonne per confrontare, torta per le parti di un totale.',
+  },
 ];
 
 // ---------- stato ----------
@@ -309,6 +321,10 @@ export function restore(value) {
     for (const [k, v] of Object.entries(saved.cells)) if (CELL_KEY.test(k) && typeof v === 'string' && v.length <= 200) cells[k] = v;
     const sheet = createSheet(cells);
     sheet.flags = { filtered: saved.flags?.filtered === true, filterOn: saved.flags?.filterOn === true };
+    sheet.charts = [];
+    for (const c of Array.isArray(saved.charts) ? saved.charts.slice(0, 4) : []) {
+      if (c && ['col', 'line', 'pie'].includes(c.type) && /^[A-L]\d{1,3}:[A-L]\d{1,3}$/.test(c.range) && Number.isFinite(c.x) && Number.isFinite(c.y)) sheet.charts.push({ id: String(c.id ?? '').slice(0, 20) || 'g' + sheet.charts.length, type: c.type, range: c.range, x: Math.min(2000, Math.max(0, c.x)), y: Math.min(2000, Math.max(0, c.y)) });
+    }
     sheet.styles = {};
     for (const [k, v] of Object.entries(saved.styles && typeof saved.styles === 'object' ? saved.styles : {})) {
       if (!CELL_KEY.test(k) || !v || typeof v !== 'object') continue;

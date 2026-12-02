@@ -112,3 +112,30 @@ body.pc-standalone main{max-width:1500px;padding-top:14px}
 .pc-alldone{margin-bottom:14px}
 .pc-launch .lab-status{font-weight:700;font-size:18px;margin:0 0 8px}.pc-launch .lab-status.done{color:#1d6f42}
 .nav-done{color:#1d6f42;font-weight:700}
+
+/* hoja de la cartella: pestañas de los fogli */
+.xl-sheets{overflow-x:auto;scrollbar-width:none}.xl-sheets::-webkit-scrollbar{display:none}
+button.xl-sheettab{flex-shrink:0;border:0;background:transparent;font:inherit;font-size:12.5px;color:#444;padding:4px 14px;cursor:pointer;min-height:26px;border-radius:0}
+button.xl-sheettab:hover{background:#e6e6e6}
+.xl-sheettab.on{background:#fff;color:#107c41;font-weight:600;border-bottom:2px solid #107c41;box-shadow:0 0 0 1px #d6d6d6}
+@media(pointer:coarse){button.xl-sheettab{min-height:34px}.xl-sheets{height:36px}}
+/* autocompletado y sintaxis */
+.xl-fbar{position:relative}
+.xl-assist{position:absolute;left:92px;top:100%;z-index:9;max-width:min(420px,calc(100% - 100px))}
+.xl-hint{display:inline-block;background:#fff;border:1px solid #c8c6c4;box-shadow:0 3px 10px rgba(0,0,0,.2);padding:3px 8px;font-size:12.5px;color:#444}
+.xl-hint b{color:#201f1e;text-decoration:underline}
+.xl-sug{margin-top:2px;background:#fff;border:1px solid #c8c6c4;box-shadow:0 6px 18px rgba(0,0,0,.28);max-height:210px;overflow:auto}
+.xl-sug button{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:100%;padding:5px 10px;border:0;background:transparent;text-align:left;font:inherit;font-size:13px;color:#201f1e;cursor:pointer;min-height:40px}
+.xl-sug button b{font-weight:700;color:#107c41}
+.xl-sug button span{font-size:11.5px;color:#605e5c;white-space:normal}
+.xl-sug button.on,.xl-sug button:hover{background:#e1efe6}
+/* gráficos */
+.xl-chart{position:absolute;z-index:4;width:380px;max-width:92vw;background:#fff;border:1px solid #bdbdbd;box-shadow:0 3px 12px rgba(0,0,0,.22)}
+.xl-chart.sel{border-color:#107c41;box-shadow:0 0 0 2px #107c41,0 3px 12px rgba(0,0,0,.22)}
+.xl-chart-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;height:26px;padding:0 4px 0 8px;background:#f3f3f3;border-bottom:1px solid #d6d6d6;font-size:11.5px;color:#605e5c;cursor:move;touch-action:none}
+.xl-chart-bar button{width:24px;height:22px;border:0;background:transparent;color:#605e5c;cursor:pointer;padding:0;min-height:0}
+.xl-chart-bar button:hover{background:#c42b1c;color:#fff}
+@media(pointer:coarse){.xl-chart-bar{height:36px}.xl-chart-bar button{width:36px;height:32px}}
+.xl-chart svg{display:block;width:100%;height:auto;font-family:"Segoe UI",Carlito,Calibri,"Source Sans 3",sans-serif}
+.xl-chart .ch-title{font-size:15px;fill:#404040}.xl-chart .ch-lab{font-size:10.5px;fill:#595959}.xl-chart .ch-pct{font-size:11px;fill:#fff;font-weight:700}
+.xl-chart .ch-grid{stroke:#d9d9d9}.xl-chart .ch-axis{stroke:#bfbfbf}
