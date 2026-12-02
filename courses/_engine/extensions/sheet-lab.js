@@ -6,7 +6,7 @@
 // ---------- referencias ----------
 export const colName = (n) => String.fromCharCode(64 + n); // 1 → A
 export const colNum = (s) => s.charCodeAt(0) - 64;
-const REF = /^(\$?)([A-H])(\$?)(\d{1,3})$/;
+const REF = /^(\$?)([A-L])(\$?)(\d{1,3})$/;
 export function parseRef(ref) {
   const m = REF.exec(ref);
   return m ? { c: colNum(m[2]), r: Number(m[4]), ac: m[1] === '$', ar: m[3] === '$' } : null;
@@ -213,7 +213,7 @@ export function fillDown(sheet, from, toRow) {
   if (toRow <= src.r) throw new Error('Sotto questa cella non ci sono altre righe da riempire.');
   for (let r = src.r + 1; r <= toRow; r++) {
     sheet.cells[refName(src.c, r)] = isFormula(raw)
-      ? raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(\$?)([A-Ha-h])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, ac, c, ar, row) => (ar ? m : `${ac}${c.toUpperCase()}${Number(row) + (r - src.r)}`)))).join('')
+      ? raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(\$?)([A-La-l])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, ac, c, ar, row) => (ar ? m : `${ac}${c.toUpperCase()}${Number(row) + (r - src.r)}`)))).join('')
       : raw;
   }
 }
@@ -293,23 +293,36 @@ export const EXERCISES = [
 ];
 
 // ---------- stato ----------
-const CELL_KEY = /^[A-H]\d{1,3}$/;
-export function newState() { return { version: 1, ex: 0, selected: 'A1', sheets: {} }; }
+const CELL_KEY = /^[A-L]\d{1,3}$/;
+/** Cartella di lavoro vuota (icona di Excel sul desktop): non fa parte degli esercizi. */
+export const FREE = { id: 'libero', lesson: 0, title: 'Cartel1', file: 'Cartel1', intro: '', cols: 12, rows: 30, cells: {}, tasks: [], success: '' };
+export function newState() { return { version: 1, ex: 0, selected: 'A1', sheets: {}, opened: [] }; }
 export function restore(value) {
   const st = newState();
   if (!value || value.version !== 1 || typeof value.sheets !== 'object' || !value.sheets) return st;
   if (Number.isInteger(value.ex) && value.ex >= 0 && value.ex < EXERCISES.length) st.ex = value.ex;
-  for (const ex of EXERCISES) {
+  st.opened = Array.isArray(value.opened) ? value.opened.filter((x) => EXERCISES.some((e) => e.id === x)) : [];
+  for (const ex of [...EXERCISES, FREE]) {
     const saved = value.sheets[ex.id];
     if (!saved || typeof saved.cells !== 'object' || !saved.cells) continue;
     const cells = {};
     for (const [k, v] of Object.entries(saved.cells)) if (CELL_KEY.test(k) && typeof v === 'string' && v.length <= 200) cells[k] = v;
     const sheet = createSheet(cells);
-    sheet.flags = { filtered: saved.flags?.filtered === true };
+    sheet.flags = { filtered: saved.flags?.filtered === true, filterOn: saved.flags?.filterOn === true };
+    sheet.styles = {};
+    for (const [k, v] of Object.entries(saved.styles && typeof saved.styles === 'object' ? saved.styles : {})) {
+      if (!CELL_KEY.test(k) || !v || typeof v !== 'object') continue;
+      const o = {};
+      if (v.b === true) o.b = true;
+      if (v.i === true) o.i = true;
+      if (['l', 'c', 'r'].includes(v.al)) o.al = v.al;
+      if (['eur', 'pct', 'gen'].includes(v.fmt)) o.fmt = v.fmt;
+      if (Object.keys(o).length) sheet.styles[k] = o;
+    }
     const so = saved.flags?.sorted;
-    if (so && Number.isInteger(so.col) && so.col >= 1 && so.col <= 8) sheet.flags.sorted = { col: so.col, desc: so.desc === true };
+    if (so && Number.isInteger(so.col) && so.col >= 1 && so.col <= 12) sheet.flags.sorted = { col: so.col, desc: so.desc === true };
     const f = saved.filter;
-    if (f && Number.isInteger(f.col) && f.col >= 1 && f.col <= 8 && typeof f.value === 'string') sheet.filter = { col: f.col, value: f.value.slice(0, 60) };
+    if (f && Number.isInteger(f.col) && f.col >= 1 && f.col <= 12 && typeof f.value === 'string') sheet.filter = { col: f.col, value: f.value.slice(0, 60) };
     st.sheets[ex.id] = sheet;
   }
   return st;
