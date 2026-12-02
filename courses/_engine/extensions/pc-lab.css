@@ -139,3 +139,37 @@ button.xl-sheettab:hover{background:#e6e6e6}
 .xl-chart svg{display:block;width:100%;height:auto;font-family:"Segoe UI",Carlito,Calibri,"Source Sans 3",sans-serif}
 .xl-chart .ch-title{font-size:15px;fill:#404040}.xl-chart .ch-lab{font-size:10.5px;fill:#595959}.xl-chart .ch-pct{font-size:11px;fill:#fff;font-weight:700}
 .xl-chart .ch-grid{stroke:#d9d9d9}.xl-chart .ch-axis{stroke:#bfbfbf}
+
+/* ----- v3: formatos, cinta Formule, relleno, copiar/pegar ----- */
+.xl-cell{background-color:var(--bg,#fff);background-image:linear-gradient(var(--tint,transparent),var(--tint,transparent))}
+.xl-cell.rng{--tint:rgba(16,124,65,.14);background:var(--bg,#fff);background-image:linear-gradient(var(--tint),var(--tint))}
+.xl-cell.sel{background-color:var(--bg,#fff)}
+.xl-cell.u>span{text-decoration:underline}
+.xl-cell.clip{outline:2px dashed #107c41;outline-offset:-2px}
+.xl-cell.fillprev{outline:2px dashed #107c41;outline-offset:-2px;background-image:linear-gradient(rgba(16,124,65,.18),rgba(16,124,65,.18))}
+.xl-handle{touch-action:none}
+.xl-handle::before{content:"";position:absolute;inset:-9px}
+.xl-btn .xl-ic .tx{width:auto;min-width:22px;padding:0 2px;white-space:nowrap}
+.xl-btn .xl-ic .tx.fcol{border-bottom:4px solid #c00000;height:20px;line-height:17px;font-family:inherit;font-weight:700;color:#201f1e}
+/* Formule: botones de función como texto, en filas */
+.xl-btn.fnb{flex-direction:row;min-width:0;max-width:none;min-height:30px;padding:3px 9px;border-color:#d6d6d6;background:#fafafa}
+.xl-btn.fnb .xl-ic{display:none}
+.xl-btn.fnb .xl-lb{display:block;max-width:none;font-size:12px;font-weight:600;color:#107c41;white-space:nowrap}
+.xl-group:has(.fnb) .xl-items{max-width:560px}
+@media(pointer:coarse){.xl-btn.fnb{min-height:40px}}
+/* botones del título (annulla / ripeti) */
+.xl-qat{width:30px;height:28px;border:0;background:transparent;color:#fff;padding:0;cursor:pointer;min-height:0;border-radius:3px}
+.xl-qat:hover{background:rgba(255,255,255,.2)}
+.xl-qat svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(pointer:coarse){.xl-qat{width:36px;height:32px}}
+/* menús de bordes y colores */
+.xl-pop{position:absolute;z-index:12;min-width:190px;background:#fff;border:1px solid #c8c6c4;box-shadow:0 6px 18px rgba(0,0,0,.3);padding:4px 0}
+.xl-pop>button{display:block;width:100%;padding:8px 14px;border:0;background:transparent;text-align:left;font:inherit;font-size:13px;color:#201f1e;cursor:pointer;min-height:38px}
+.xl-pop>button:hover{background:#e6f2ea}
+.xl-pal{padding:8px 10px;width:226px}
+.xl-pal p{margin:0 0 6px;font-size:12px;color:#605e5c}
+.xl-swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.xl-swatches button{width:100%;aspect-ratio:1;border:1px solid #c8c6c4;padding:0;cursor:pointer;min-height:0;min-width:0}
+.xl-swatches button:hover{outline:2px solid #107c41}
+.xl-pal .xl-none{margin-top:8px;padding:6px 8px;min-height:34px;border:1px solid #d6d6d6;text-align:center}
+.xl-btn.fnb{align-self:flex-start}

@@ -1,7 +1,8 @@
 // Extensión «pc-lab»: laboratorio «PC virtuale». Escritorio estilo Windows + ventana muy parecida a Excel.
 // Todo simulado en el navegador (nada toca el ordenador real, funciona sin el Worker). Reutiliza el motor de
 // fórmulas y los ejercicios de sheet-lab.js. Sin logos ni marcas de terceros: iconos propios y genéricos.
-import { EXERCISES, FREE, restore, sheetOf, taskStatus, parseRef, refName, colName, valueOf, display, fillDown, sortRows, isFormula, Err } from './sheet-lab.js';
+import { EXERCISES, FREE, restore, sheetOf, taskStatus, stickyStatus, parseRef, refName, colName, valueOf, display, fillDown, sortRows, isFormula, Err } from './sheet-lab.js';
+import { autoFill, autoFillEnd, copyRange, pasteClip, pasteText, clipText, formatCell, decimalsOf, applyBorders, borderCss, BORDER_MODES, snapshot, restoreSnapshot } from './pc-edit.js';
 
 export const COLS = 12;
 export const ROWS = 30;
@@ -49,6 +50,20 @@ export const FUNCS = [
   ['MAX', 'Trova il numero più grande', 'num1; [num2]; …'],
   ['CONTA.NUMERI', 'Conta le celle che contengono numeri', 'val1; [val2]; …'],
   ['CONTA.VALORI', 'Conta le celle non vuote', 'val1; [val2]; …'],
+  ['CONTA.VUOTE', 'Conta le celle vuote', 'intervallo'],
+  ['MEDIANA', 'Trova il valore centrale', 'num1; [num2]; …'],
+  ['MEDIA.SE', 'Media delle celle che rispettano un criterio', 'intervallo; criterio; [int_media]'],
+  ['ASS', 'Valore assoluto (senza segno)', 'num'],
+  ['RADQ', 'Radice quadrata', 'num'],
+  ['POTENZA', 'Eleva un numero a una potenza', 'num; potenza'],
+  ['MAIUSC', 'Scrive il testo in maiuscolo', 'testo'],
+  ['MINUSC', 'Scrive il testo in minuscolo', 'testo'],
+  ['LUNGHEZZA', 'Conta i caratteri di un testo', 'testo'],
+  ['SINISTRA', 'Prende i primi caratteri di un testo', 'testo; [num_caratteri]'],
+  ['DESTRA', 'Prende gli ultimi caratteri di un testo', 'testo; [num_caratteri]'],
+  ['CONCATENA', 'Unisce più testi in uno', 'testo1; [testo2]; …'],
+  ['CERCA.VERT', 'Cerca un valore nella prima colonna e restituisce un’altra colonna', 'valore; matrice; indice; [intervallo]'],
+  ['OGGI', 'La data di oggi', ''],
   ['ARROTONDA', 'Arrotonda un numero', 'num; num_cifre'],
   ['SE', 'Sceglie tra due risultati in base a una condizione', 'test; se_vero; [se_falso]'],
   ['SE.ERRORE', 'Mostra un altro valore se c’è un errore', 'valore; se_errore'],
@@ -83,7 +98,7 @@ export function hintFor(text, caret = text.length) {
   }
   for (let i = stack.length - 1; i >= 0; i--) {
     const f = FUNCS.find((x) => x[0] === stack[i].name);
-    if (f) { const args = f[2].split('; '); return { name: f[0], args, arg: Math.min(stack[i].arg, args.length - 1) }; }
+    if (f) { const args = f[2] ? f[2].split('; ') : ['']; return { name: f[0], args, arg: Math.min(stack[i].arg, args.length - 1) }; }
   }
   return null;
 }
@@ -169,6 +184,10 @@ const IC = {
   ar: SVG('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>'),
   table: SVG('<rect x="3" y="5" width="18" height="14"/><path d="M3 10h18M9 5v14"/>'),
   chart: SVG('<path d="M5 20V10m5 10V5m5 15v-8m5 8V8"/>'),
+  border: SVG('<rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16" stroke-dasharray="2 2"/>'),
+  bucket: SVG('<path d="m5 12 6-7 7 7-6 7z"/><path d="M20 16c0 1.6-1 2.6-1 2.6s-1-1-1-2.6"/>'),
+  undo: SVG('<path d="M8 5 3 10l5 5"/><path d="M3 10h10a5 5 0 0 1 0 10h-3"/>'),
+  redo: SVG('<path d="M16 5l5 5-5 5"/><path d="M21 10H11a5 5 0 0 0 0 10h3"/>'),
   line: SVG('<path d="M3 18 9 11l4 4 8-9"/><path d="M3 21h18"/>'),
   pie: SVG('<path d="M12 3v9h9a9 9 0 1 1-9-9Z"/>'),
   page: SVG('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>'),
@@ -179,13 +198,13 @@ const IC = {
 const T = (t, cls = '') => `<b class="tx ${cls}">${t}</b>`;
 
 // Cinta: pestañas → grupos → botones. dis = no disponible en la simulación.
-const FNS = ['SOMMA', 'MEDIA', 'CONTA.NUMERI', 'MAX', 'MIN', 'SE', 'CONTA.SE', 'SOMMA.SE'];
+const FNS = ['SOMMA', 'MEDIA', 'CONTA.NUMERI', 'MAX', 'MIN', 'SE', 'CONTA.SE', 'SOMMA.SE', 'CERCA.VERT', 'ARROTONDA'];
 const RIBBON = {
   Home: [
-    ['Appunti', [['paste', 'Incolla', IC.paste, 'big dis'], ['cut', 'Taglia', IC.cut, 'dis'], ['copy', 'Copia', IC.copy, 'dis']]],
-    ['Carattere', [['bold', 'Grassetto', T('G', 'b'), ''], ['italic', 'Corsivo', T('C', 'i'), ''], ['under', 'Sottolineato', T('S', 'u'), 'dis']]],
-    ['Allineamento', [['al-l', 'Allinea a sinistra', IC.al, ''], ['al-c', 'Centra', IC.ac, ''], ['al-r', 'Allinea a destra', IC.ar, '']]],
-    ['Numeri', [['gen', 'Generale', T('123'), ''], ['eur', 'Formato Valuta', T('€'), ''], ['pct', 'Stile percentuale', T('%'), '']]],
+    ['Appunti', [['paste', 'Incolla', IC.paste, 'big'], ['cut', 'Taglia', IC.cut, ''], ['copy', 'Copia', IC.copy, '']]],
+    ['Carattere', [['bold', 'Grassetto', T('G', 'b'), ''], ['italic', 'Corsivo', T('C', 'i'), ''], ['under', 'Sottolineato', T('S', 'u'), ''], ['sz+', 'Aumenta dimensione carattere', T('A⁺'), ''], ['sz-', 'Riduci dimensione carattere', T('A⁻'), ''], ['pop:bd', 'Bordi', IC.border, ''], ['pop:bg', 'Colore di riempimento', IC.bucket, ''], ['pop:fg', 'Colore carattere', '<b class="tx fcol">A</b>', '']]],
+    ['Allineamento', [['al-l', 'Allinea a sinistra', IC.al, ''], ['al-c', 'Centra', IC.ac, ''], ['al-r', 'Allinea a destra', IC.ar, ''], ['x', 'Unisci e centra', IC.table, 'dis']]],
+    ['Numeri', [['gen', 'Generale', T('123'), ''], ['num', 'Numero (2 decimali)', T('0,00'), ''], ['eur', 'Formato Valuta', T('€'), ''], ['pct', 'Stile percentuale', T('%'), ''], ['dec+', 'Aumenta decimali', T(',0→'), ''], ['dec-', 'Riduci decimali', T('←,0'), '']]],
     ['Modifica', [['sum', 'Somma automatica', IC.sum, 'big'], ['fillDown', 'Riempi in basso', IC.fill, 'big'], ['asc', 'Dal più piccolo', IC.az, ''], ['desc', 'Dal più grande', IC.za, ''], ['filter', 'Filtro', IC.filter, '']]],
   ],
   Inserisci: [
@@ -194,7 +213,7 @@ const RIBBON = {
   ],
   'Layout di pagina': [['Imposta pagina', [['x', 'Margini', IC.page, 'big dis'], ['x', 'Orientamento', IC.page, 'big dis'], ['x', 'Dimensioni', IC.page, 'big dis']]]],
   Formule: [
-    ['Libreria di funzioni', [['fx', 'Inserisci funzione', T('fx', 'i'), 'big'], ['sum', 'Somma automatica', IC.sum, 'big'], ...FNS.map((f) => ['fn:' + f, f, T(f.length > 6 ? f.slice(0, 5) + '.' : f), ''])]],
+    ['Libreria di funzioni', [['fx', 'Inserisci funzione', T('fx', 'i'), 'big'], ['sum', 'Somma automatica', IC.sum, 'big'], ...FNS.map((f) => ['fn:' + f, f, '', 'fnb'])]],
   ],
   Dati: [
     ['Ordina e filtra', [['asc', 'Dal più piccolo al più grande', IC.az, 'big'], ['desc', 'Dal più grande al più piccolo', IC.za, 'big'], ['filter', 'Filtro', IC.filter, 'big'], ['clearFilter', 'Cancella', IC.clear, 'big']]],
@@ -227,8 +246,8 @@ export function autoSum(sheet, ref) {
   return n ? `=SOMMA(${refName(p.c - n, p.r)}:${refName(p.c - 1, p.r)})` : null;
 }
 /** Estado del paso a paso, con el paso «apri il file» delante. */
-export function guideSteps(ex, sheet, opened, file = ex.file) {
-  const tasks = taskStatus(ex, sheet);
+export function guideSteps(ex, sheet, opened, file = ex.file, statuses = null) {
+  const tasks = statuses ?? taskStatus(ex, sheet);
   const help = PC_HELP[ex.id] || [];
   const steps = [{ title: `Apri il file «${file}»`, help: file === ex.file ? 'Sul desktop fai doppio clic sul file (sul telefono, toccalo due volte). Si apre Excel.' : `Sul desktop fai doppio clic sul file (sul telefono, toccalo due volte). Poi scegli in basso il foglio «${SHEET_NAMES[ex.id]}».`, done: opened }, ...tasks.map((t, i) => ({ ...t, help: help[i] || t.help }))];
   const next = steps.findIndex((s) => !s.done);
@@ -246,6 +265,7 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
   const st = restore(storage.get(key, null));
   const ui = { win: null, tab: 'Home', iconSel: null, lastTap: { ref: '', t: 0 }, anchor: st.selected || 'A1', focus: st.selected || 'A1', menu: null, editing: false, point: null, drag: false, msg: '' };
   if (!parseRef(ui.anchor)) ui.anchor = ui.focus = 'A1';
+  const syncDone = () => { let ch = false; for (const x of EXERCISES) { const b = JSON.stringify(st.done?.[x.id]); stickyStatus(st, x); if (JSON.stringify(st.done[x.id]) !== b) ch = true; } if (ch) storage.set(key, st); };
   const save = () => { st.selected = ui.anchor; storage.set(key, st); };
   const byId = (id) => (id === FREE.id ? FREE : EXERCISES.find((e) => e.id === id));
   const curEx = () => EXERCISES[st.ex];
@@ -260,7 +280,7 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
 
   // ----- HTML -----
   const guideHtml = () => {
-    const e = curEx(), s = sheetOf(st, e), g = guideSteps(e, s, st.opened.includes(e.id), BOOK_FILE);
+    const e = curEx(), s = sheetOf(st, e), g = guideSteps(e, s, st.opened.includes(e.id), BOOK_FILE, stickyStatus(st, e));
     const all = g.count === g.steps.length;
     const nextEx = EXERCISES[st.ex + 1];
     return `<section class="lab-task-panel pc-guide"><h2>${esc(e.title)}</h2><p>${esc(e.intro)}</p><ol>${g.steps.map((t, i) => `<li class="${t.done ? 'done' : g.next === i ? 'current' : ''}"><span>${t.done ? '✓' : i + 1}</span><div><strong>${esc(t.title)}</strong>${g.next === i ? `<p>${esc(t.help)}</p>` : ''}</div></li>`).join('')}</ol><p class="lab-count">${g.count} di ${g.steps.length} passaggi completati</p>${all ? `<div class="lab-success" role="status">Esercizio completato! ${esc(e.success)}</div>` : ''}<div class="pc-guide-actions">${all && nextEx ? `<button class="btn btn-primary" type="button" data-ex="${st.ex + 1}">Vai all’esercizio successivo</button>` : ''}<button class="btn btn-quiet" type="button" data-act="reset">Ricomincia l’esercizio</button></div></section>`;
@@ -273,6 +293,12 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
     if (ui.tab === 'File') return `<div class="xl-ribbon xl-file"><p>Il menu File (Salva, Stampa, Opzioni…) non è disponibile in questo laboratorio. I tuoi file reali non vengono toccati.</p></div>`;
     return `<div class="xl-ribbon" role="toolbar" aria-label="Barra multifunzione">${RIBBON[ui.tab].map(([name, items]) => `<div class="xl-group"><div class="xl-items">${items.map(([id, label, ic, cls]) => `<button type="button" class="xl-btn ${cls}" data-rb="${esc(id)}" title="${esc(label)}${cls.includes('dis') ? ' (non disponibile)' : ''}" aria-label="${esc(label)}" ${cls.includes('dis') ? 'aria-disabled="true"' : ''}><span class="xl-ic">${ic}</span><span class="xl-lb">${esc(label)}</span></button>`).join('')}</div><div class="xl-gname">${esc(name)}</div></div>`).join('')}</div>`;
   };
+  const shownOf = (e, s, ref) => {
+    if ((s.cells[ref] ?? '') === '') return '';
+    const sty = s.styles?.[ref] || {}, f = fmtOf(e, s, ref);
+    const alt = sty.dec !== undefined || sty.fmt ? formatCell(valueOf(s, ref), f, sty.dec) : null;
+    return alt ?? display(s, ref, f);
+  };
   const gridHtml = (e, s) => {
     const hidden = (r) => r > 1 && s.filter && display(s, refName(s.filter.col, r)) !== s.filter.value;
     const g = rangeOf(ui.anchor, ui.focus);
@@ -284,10 +310,12 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
       rows.push(`<tr><th class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}">${r}</th>${cols.map((c) => {
         const ref = refName(c, r), rawv = s.cells[ref] ?? '', v = valueOf(s, ref), sty = styleOf(s, ref);
         const inR = c >= g.c1 && c <= g.c2 && r >= g.r1 && r <= g.r2;
-        const cls = ['xl-cell', ref === ui.anchor ? 'sel' : '', inR && ref !== ui.anchor ? 'rng' : '', typeof v === 'number' ? 'num' : '', typeof v === 'boolean' ? 'ctr' : '', v instanceof Err ? 'err' : '', sty.b ? 'b' : '', sty.i ? 'i' : '', sty.al ? 'al-' + sty.al : ''].filter(Boolean).join(' ');
-        const shown = rawv === '' ? '' : display(s, ref, fmtOf(e, s, ref));
+        const inClip = ui.clip && ui.clip.id === e.id && c >= ui.clip.c1 && c < ui.clip.c1 + ui.clip.w && r >= ui.clip.r1 && r < ui.clip.r1 + ui.clip.h;
+        const cls = ['xl-cell', ref === ui.anchor ? 'sel' : '', inClip ? 'clip' : '', sty.u ? 'u' : '', inR && ref !== ui.anchor ? 'rng' : '', typeof v === 'number' ? 'num' : '', typeof v === 'boolean' ? 'ctr' : '', v instanceof Err ? 'err' : '', sty.b ? 'b' : '', sty.i ? 'i' : '', sty.al ? 'al-' + sty.al : ''].filter(Boolean).join(' ');
+        const shown = shownOf(e, s, ref);
         const arrow = s.flags.filterOn && r === 1 && rawv !== '' ? `<button type="button" class="xl-arrow${s.filter?.col === c ? ' on' : ''}" data-filter-col="${c}" aria-label="Filtro colonna ${colName(c)}">▾</button>` : '';
-        return `<td class="${cls}" data-cell="${ref}" tabindex="${ref === ui.anchor ? 0 : -1}" aria-label="${ref}${rawv ? ': ' + esc(shown) : ', vuota'}"><span>${esc(shown)}</span>${arrow}${ref === ui.anchor ? '<i class="xl-handle" data-handle="1"></i>' : ''}</td>`;
+        const css = [sty.fg ? `color:${sty.fg}` : '', sty.bg ? `--bg:${sty.bg}` : '', sty.sz ? `font-size:${Math.round(sty.sz * 1.333)}px` : '', borderCss(s, ref)].filter(Boolean).join(';');
+        return `<td class="${cls}"${css ? ` style="${esc(css)}"` : ''} data-cell="${ref}" tabindex="${ref === ui.anchor ? 0 : -1}" aria-label="${ref}${rawv ? ': ' + esc(shown) : ', vuota'}"><span>${esc(shown)}</span>${arrow}${ref === refName(g.c2, g.r2) ? '<i class="xl-handle" data-handle="1"></i>' : ''}</td>`;
       }).join('')}</tr>`);
     }
     return `<table class="xl-grid" aria-label="Foglio di calcolo simulato">${head}${rows.join('')}</table>`;
@@ -301,18 +329,26 @@ export function mountPcLab(root, { storage, key, backHref = '#home', icon = { ba
     const left = Math.min(40 + (c - 1) * 88, 400);
     return `<div class="xl-menu" style="left:${left}px" role="menu"><button type="button" data-fv="" class="${s.filter ? '' : 'on'}" role="menuitem">(Seleziona tutto)</button>${vals.map((v) => `<button type="button" data-fv="${esc(v)}" class="${s.filter?.col === c && s.filter.value === v ? 'on' : ''}" role="menuitem">${esc(v)}</button>`).join('')}</div>`;
   };
+  const PALETTE = ['#000000', '#7f7f7f', '#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#ffffff', '#e7e6e6', '#f8cbad', '#fff2cc', '#e2efda', '#ddebf7', '#d9e1f2', '#ed7d31', '#a5a5a5', '#4472c4'];
+  const popHtml = () => {
+    if (!ui.pop) return '';
+    const pos = `style="left:${ui.pop.x}px;top:${ui.pop.y}px"`;
+    if (ui.pop.kind === 'bd') return `<div class="xl-pop" ${pos} role="menu">${BORDER_MODES.map(([m, l]) => `<button type="button" data-bd="${m}" role="menuitem">${esc(l)}</button>`).join('')}</div>`;
+    const prop = ui.pop.kind;
+    return `<div class="xl-pop xl-pal" ${pos} role="menu"><p>${prop === 'fg' ? 'Colore carattere' : 'Colore di riempimento'}</p><div class="xl-swatches">${PALETTE.map((c) => `<button type="button" data-clr="${c}" data-prop="${prop}" style="background:${c}" aria-label="Colore ${c}"></button>`).join('')}</div><button type="button" data-clr="" data-prop="${prop}" class="xl-none">${prop === 'fg' ? 'Automatico' : 'Nessun riempimento'}</button></div>`;
+  };
   const windowHtml = () => {
     if (!ui.win) return '';
     const e = winEx(), s = winSheet(), a = parseRef(ui.anchor);
-    const g = guideSteps(curEx(), sheetOf(st, curEx()), st.opened.includes(curEx().id), BOOK_FILE);
+    const g = guideSteps(curEx(), sheetOf(st, curEx()), st.opened.includes(curEx().id), BOOK_FILE, stickyStatus(st, curEx()));
     const tip = e.id === FREE.id ? 'Cartella di lavoro vuota: prova quello che vuoi.' : g.next >= 0 && e.id === curEx().id ? `Passo ${g.next + 1} di ${g.steps.length}: ${g.steps[g.next].title}` : '';
     const rangeLabel = rangeText(ui.anchor, ui.focus);
     return `<div class="xl-window${ui.win.max ? ' max' : ''}${ui.win.min ? ' min' : ''}" role="dialog" aria-label="${esc(fileName())} – Excel (simulato)">
-<div class="xl-title"><span class="xl-tl"><span class="xl-logo" aria-hidden="true">${gridIcon}</span><span>Salvataggio automatico</span></span><span class="xl-name">${esc(fileName())} – Excel</span><span class="xl-search"><span aria-hidden="true">⌕</span> Cerca</span><span class="xl-wc"><button type="button" data-win="min" aria-label="Riduci a icona">&#8212;</button><button type="button" data-win="max" aria-label="Ingrandisci o ripristina">${ui.win.max ? '&#10064;' : '&#9744;'}</button><button type="button" data-win="close" class="x" aria-label="Chiudi">&#10005;</button></span></div>
+<div class="xl-title"><span class="xl-tl"><span class="xl-logo" aria-hidden="true">${gridIcon}</span><button type="button" class="xl-qat" data-rb="undo" aria-label="Annulla (Ctrl+Z)" title="Annulla">${IC.undo}</button><button type="button" class="xl-qat" data-rb="redo" aria-label="Ripeti (Ctrl+Y)" title="Ripeti">${IC.redo}</button><span>Salvataggio automatico</span></span><span class="xl-name">${esc(fileName())} – Excel</span><span class="xl-search"><span aria-hidden="true">⌕</span> Cerca</span><span class="xl-wc"><button type="button" data-win="min" aria-label="Riduci a icona">&#8212;</button><button type="button" data-win="max" aria-label="Ingrandisci o ripristina">${ui.win.max ? '&#10064;' : '&#9744;'}</button><button type="button" data-win="close" class="x" aria-label="Chiudi">&#10005;</button></span></div>
 <div class="xl-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" data-xtab="${esc(t)}" class="${t === ui.tab ? 'on' : ''}${t === 'File' ? ' file' : ''}" aria-selected="${t === ui.tab}">${esc(t)}</button>`).join('')}</div>
 ${ribbonHtml()}
 <form class="xl-fbar" id="xl-form" autocomplete="off"><input class="xl-namebox" id="xl-name" value="${esc(rangeLabel)}" aria-label="Casella nome" spellcheck="false" autocapitalize="characters"><span class="xl-fbtns"><button type="button" data-fb="cancel" aria-label="Annulla" class="${ui.editing ? 'on' : ''}">&#10005;</button><button type="submit" aria-label="Conferma" class="${ui.editing ? 'on' : ''}">&#10003;</button><button type="button" data-rb="fx" aria-label="Inserisci funzione" class="fxb">fx</button></span><input class="xl-input" id="xl-input" type="text" maxlength="200" spellcheck="false" autocapitalize="off" aria-label="Barra della formula: contenuto della cella ${ui.anchor}" value="${esc(raw())}"><div class="xl-assist" id="xl-assist"></div></form>
-<div class="xl-scroll"><div class="xl-gridwrap">${gridHtml(e, s)}${menuHtml(e, s)}${chartsHtml(s)}</div></div>
+<div class="xl-scroll"><div class="xl-gridwrap">${gridHtml(e, s)}${menuHtml(e, s)}${chartsHtml(s)}</div></div>${popHtml()}
 <div class="xl-sheets">${ui.win.book ? EXERCISES.map((x) => `<button type="button" class="xl-sheettab${x.id === ui.win.id ? ' on' : ''}" data-sheet="${esc(x.id)}">${esc(SHEET_NAMES[x.id])}</button>`).join('') : '<span class="xl-sheettab on">Foglio1</span>'}<span class="xl-plus" aria-hidden="true">+</span></div>
 <div class="xl-status"><span id="xl-msg" role="status">${esc(ui.msg || tip || 'Pronto')}</span><span class="xl-zoom" aria-hidden="true">100%</span></div></div>`;
   };
@@ -323,11 +359,12 @@ ${ribbonHtml()}
   const render = () => {
     const keepL = grid()?.scrollLeft || 0, keepT = grid()?.scrollTop || 0;
     const e = curEx();
-    const allDone = EXERCISES.every((x) => taskStatus(x, sheetOf(st, x)).every((t) => t.done));
+    syncDone();
+    const allDone = EXERCISES.every((x) => stickyStatus(st, x).every((t) => t.done));
     const top = standalone ? `<div class="pc-topbar"><span>Laboratorio Excel · PC virtuale</span><button type="button" class="btn btn-secondary" data-close="1">Chiudi e torna all’aula</button></div>${allDone ? '<div class="lab-success pc-alldone" role="status"><strong>Laboratorio completato!</strong> Puoi chiudere questa finestra: nell’aula il laboratorio risulterà «completato».</div>' : ''}` : '';
     root.innerHTML = `${top}${standalone ? '' : `<a class="breadcrumb" href="${esc(backHref)}">${icon.back} Torna al corso</a>`}
 <div class="lab-heading"><div><p class="eyebrow">LABORATORIO EXCEL · PC VIRTUALE</p><h1>Il tuo computer<br>di prova.</h1><p class="intro">Un computer simulato con il desktop e il programma Excel. Puoi scrivere, sbagliare e ricominciare: i tuoi file non vengono toccati.</p></div></div>
-<nav class="sheet-steps" aria-label="Esercizi">${EXERCISES.map((x, i) => `<button type="button" data-ex="${i}" class="${i === st.ex ? 'active' : ''}" aria-pressed="${i === st.ex}"><small>Incontro ${x.lesson}</small>${esc(x.title)}${taskStatus(x, sheetOf(st, x)).every((t) => t.done) ? ' ✓' : ''}</button>`).join('')}</nav>
+<nav class="sheet-steps" aria-label="Esercizi">${EXERCISES.map((x, i) => `<button type="button" data-ex="${i}" class="${i === st.ex ? 'active' : ''}" aria-pressed="${i === st.ex}"><small>Incontro ${x.lesson}</small>${esc(x.title)}${stickyStatus(st, x).every((t) => t.done) ? ' ✓' : ''}</button>`).join('')}</nav>
 <div class="pc-layout">${guideHtml()}<section class="pc-desk" aria-label="Desktop del computer simulato">${desktopIcons()}${windowHtml()}${taskbarHtml()}</section></div>`;
     const sc = grid(); if (sc) { sc.scrollLeft = keepL; sc.scrollTop = keepT; }
     void e;
@@ -342,7 +379,7 @@ ${ribbonHtml()}
       const p = parseRef(td.dataset.cell), inR = p.c >= g.c1 && p.c <= g.c2 && p.r >= g.r1 && p.r <= g.r2, isA = td.dataset.cell === ui.anchor;
       td.classList.toggle('sel', isA); td.classList.toggle('rng', inR && !isA); td.tabIndex = isA ? 0 : -1;
       td.querySelector('.xl-handle')?.remove();
-      if (isA) td.insertAdjacentHTML('beforeend', '<i class="xl-handle" data-handle="1"></i>');
+      if (td.dataset.cell === refName(g.c2, g.r2)) td.insertAdjacentHTML('beforeend', '<i class="xl-handle" data-handle="1"></i>');
     });
     root.querySelectorAll('.ch').forEach((th, i) => th.classList.toggle('on', i + 1 >= g.c1 && i + 1 <= g.c2));
     root.querySelectorAll('.rh').forEach((th) => th.classList.toggle('on', Number(th.textContent) >= g.r1 && Number(th.textContent) <= g.r2));
@@ -370,9 +407,10 @@ ${ribbonHtml()}
   const commit = (move) => {
     const e = winEx(), s = winSheet(); if (!s) return;
     const text = inp().value.trim();
+    if (text !== (s.cells[ui.anchor] ?? '')) snap();
     if (text === '') delete s.cells[ui.anchor]; else s.cells[ui.anchor] = text.length > 200 ? text.slice(0, 200) : text;
     const v = valueOf(s, ui.anchor);
-    ui.msg = isFormula(text) && v instanceof Err ? `Excel mostra ${v.code}: controlla la formula (parentesi, punto e virgola, maiuscole).` : '';
+    ui.msg = isFormula(text) && v instanceof Err ? `Excel mostra ${v.code}. ${ERR_HELP[v.code] || 'Controlla la formula.'}` : '';
     ui.editing = false; ui.point = null;
     const p = parseRef(ui.anchor);
     const nx = move === 'right' ? refName(Math.min(COLS, p.c + 1), p.r) : move === 'down' ? refName(p.c, Math.min(ROWS, p.r + 1)) : ui.anchor;
@@ -382,7 +420,7 @@ ${ribbonHtml()}
 
   // ----- ayuda al escribir: autocompletado, sintaxis y colores de las referencias -----
   const paintRefs = () => {
-    root.querySelectorAll('.xl-cell').forEach((td) => { td.style.boxShadow = ''; td.style.backgroundColor = ''; });
+    root.querySelectorAll('.xl-cell').forEach((td) => { td.style.boxShadow = ''; td.style.removeProperty('--tint'); });
     if (!ui.editing || !inp()) return;
     for (const r of formulaRefs(inp().value)) {
       const g = rangeOf(r.a, r.b);
@@ -391,7 +429,7 @@ ${ribbonHtml()}
         const sh = [];
         if (rw === g.r1) sh.push(`inset 0 2px 0 ${r.color}`); if (rw === g.r2) sh.push(`inset 0 -2px 0 ${r.color}`);
         if (c === g.c1) sh.push(`inset 2px 0 0 ${r.color}`); if (c === g.c2) sh.push(`inset -2px 0 0 ${r.color}`);
-        td.style.boxShadow = sh.join(','); td.style.backgroundColor = `${r.color}1f`;
+        td.style.boxShadow = sh.join(','); td.style.setProperty('--tint', `${r.color}1f`);
       }
     }
   };
@@ -411,6 +449,36 @@ ${ribbonHtml()}
     refreshEdit();
   };
 
+  // ----- deshacer / rehacer -----
+  const hist = {};
+  const hOf = () => (hist[ui.win?.id] ??= { u: [], r: [] });
+  const snap = () => { const s = winSheet(); if (!s) return; const h = hOf(); h.u.push(snapshot(s)); if (h.u.length > 60) h.u.shift(); h.r = []; };
+  const undoRedo = (redo) => {
+    const s = winSheet(), h = hOf(), from = redo ? h.r : h.u, to = redo ? h.u : h.r;
+    if (!from.length) { ui.msg = redo ? 'Niente da ripetere.' : 'Niente da annullare.'; return; }
+    to.push(snapshot(s)); restoreSnapshot(s, from.pop()); ui.editing = false; ui.chartSel = null; ui.msg = redo ? 'Ripetuto.' : 'Annullato.';
+  };
+  const selRange = () => rangeOf(ui.anchor, ui.focus);
+  const setSel = (g) => { ui.anchor = refName(g.c1, g.r1); ui.focus = refName(g.c2, g.r2); };
+  const doPaste = () => {
+    const s = winSheet();
+    if (!ui.clip) { ui.msg = 'Non c’è niente da incollare: prima copia o taglia delle celle (Ctrl+C / Ctrl+X).'; return; }
+    snap(); const r = pasteClip(s, ui.clip, ui.anchor);
+    if (ui.clip.cut) ui.clip = null;
+    setSel(r.range); ui.msg = 'Incollato.';
+  };
+  const dblFill = () => {
+    const e = winEx(), s = winSheet(), g = selRange();
+    let end = autoFillEnd(s, g); if (end === g.r2 && e.fillTo > g.r2) end = e.fillTo;
+    if (end <= g.r2) throw new Error('Non c’è altro da riempire: le colonne accanto non hanno altri dati.');
+    snap(); setSel(autoFill(s, g, 'down', end - g.r2)); ui.msg = 'Riempimento automatico completato.';
+  };
+  const ERR_HELP = { '#NOME?': 'Excel non riconosce un nome: controlla come hai scritto la funzione (per esempio SOMMA, non SUM).', '#DIV/0!': 'Stai dividendo per zero o per una cella vuota.', '#VALORE!': 'Excel non capisce la formula: controlla parentesi, virgolette e punto e virgola.', '#RIF!': 'Riferimento non valido o circolare.', '#N/D': 'Il valore cercato non è stato trovato.', '#NUM!': 'Numero non valido per questa funzione.' };
+  const openPop = (kind, btn) => {
+    const w = root.querySelector('.xl-window').getBoundingClientRect(), b = btn.getBoundingClientRect();
+    ui.pop = { kind, x: Math.max(4, Math.min(b.left - w.left, w.width - 230)), y: b.bottom - w.top + 2 }; render();
+  };
+
   // ----- acciones de la cinta -----
   const cellsInRange = () => { const g = rangeOf(ui.anchor, ui.focus), out = []; for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) out.push(refName(c, r)); return out; };
   const setStyle = (prop, val, toggle) => {
@@ -427,8 +495,18 @@ ${ribbonHtml()}
   };
   const run = (id) => {
     const e = winEx(), s = winSheet(); if (!s) return;
+    s.styles ??= {};
     try {
-      if (id === 'x' || id === 'paste' || id === 'cut' || id === 'copy' || id === 'under') { say('Questa funzione non è disponibile nel laboratorio.'); return; }
+      if (id === 'x') { say('Questa funzione non è disponibile nel laboratorio.'); return; }
+      if (id === 'undo' || id === 'redo') { undoRedo(id === 'redo'); save(); render(); focusCell(); return; }
+      if (id === 'copy' || id === 'cut') {
+        const g = selRange(); ui.clip = { ...copyRange(s, g, id === 'cut'), id: e.id }; ui.msg = id === 'copy' ? 'Copiato. Clicca dove incollare e premi Ctrl+V (o Incolla). Esc per annullare.' : 'Tagliato. Clicca dove incollare e premi Ctrl+V (o Incolla).';
+        try { navigator.clipboard?.writeText(clipText(ui.clip, (ref) => shownOf(e, s, ref))).catch(() => {}); } catch { /* sin permiso: queda el portapapeles interno */ }
+        render(); return;
+      }
+      if (!['fx', 'sum'].includes(id) && !id.startsWith('fn:')) snap();
+      if (id === 'paste') doPaste();
+      else
       if (id === 'fx') { startEdit(inp().value.startsWith('=') ? inp().value : '='); return; }
       if (id.startsWith('fn:')) { startEdit(`=${id.slice(3)}(`); return; }
       if (id === 'sum') { const f = autoSum(s, ui.anchor); if (!f) throw new Error('Seleziona la cella sotto (o a destra) dei numeri da sommare.'); startEdit(f); say('Premi Invio per confermare la formula.'); return; }
@@ -440,14 +518,26 @@ ${ribbonHtml()}
         const wrap = root.querySelector('.xl-gridwrap'), td = root.querySelector(`[data-cell="${refName(1, Math.min(ROWS, g.r2 + 1))}"]`);
         const wr = wrap.getBoundingClientRect(), tr = td?.getBoundingClientRect();
         const cid = 'g' + Date.now().toString(36);
-        (s.charts ??= []).push({ id: cid, type: id.slice(6), range: rangeText(a, b), x: 48 + 36 * (s.charts?.length ?? 0), y: Math.round(tr ? tr.bottom - wr.top + 18 : 120) + 36 * (s.charts?.length ?? 0) });
+        const n = s.charts?.length ?? 0, wide = (root.querySelector('.xl-scroll')?.clientWidth ?? 0) > 760, ar2 = usedArea(s);
+        (s.charts ??= []).push(wide ? { id: cid, type: id.slice(6), range: rangeText(a, b), x: 40 + 88 * (Math.max(ar2?.right ?? 1, g.c2) + 1) + 16 + 30 * n, y: 34 + 30 * n } : { id: cid, type: id.slice(6), range: rangeText(a, b), x: 48 + 36 * n, y: Math.round(tr ? tr.bottom - wr.top + 18 : 120) + 36 * n });
         if (s.charts.length > 4) s.charts.shift();
         ui.chartSel = cid; ui.msg = 'Grafico creato. Trascinalo dalla barra in alto; si aggiorna quando cambi i dati.';
       } else
       if (id === 'bold') setStyle('b', true, true);
       else if (id === 'italic') setStyle('i', true, true);
+      else if (id === 'under') setStyle('u', true, true);
+      else if (id === 'sz+' || id === 'sz-') {
+        const SZ = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36];
+        for (const r of cellsInRange()) { const cur = styleOf(s, r).sz || 11, i = SZ.findIndex((x) => x >= cur), k = id === 'sz+' ? Math.min(SZ.length - 1, (SZ[i] === cur ? i : i - 1) + 1) : Math.max(0, i - 1); const o = (s.styles[r] ??= {}); o.sz = SZ[k]; if (o.sz === 11) delete o.sz; if (!Object.keys(o).length) delete s.styles[r]; }
+      } else if (id === 'dec+' || id === 'dec-') {
+        for (const r of cellsInRange()) {
+          const v = valueOf(s, r); if (typeof v !== 'number') continue;
+          const o = (s.styles[r] ??= {}), f = fmtOf(e, s, r), cur = o.dec ?? (f === 'eur' ? 2 : f === 'pct' ? decimalsOf(v * 100) : f === 'num' ? 2 : decimalsOf(v));
+          o.dec = Math.max(0, Math.min(8, cur + (id === 'dec+' ? 1 : -1)));
+        }
+      }
       else if (id.startsWith('al-')) setStyle('al', id.slice(3));
-      else if (id === 'gen' || id === 'eur' || id === 'pct') setStyle('fmt', id);
+      else if (id === 'gen' || id === 'eur' || id === 'pct' || id === 'num') { setStyle('fmt', id); for (const r of cellsInRange()) { if (s.styles[r]) delete s.styles[r].dec; } }
       else if (id === 'fillDown') ui.msg = fillRange();
       else if (id === 'asc' || id === 'desc') {
         const a = area(e, s); if (!a) throw new Error('Non ci sono dati da ordinare.');
@@ -485,29 +575,38 @@ ${ribbonHtml()}
     const cdel = t.closest('[data-chart-del]'); if (cdel) { const s = winSheet(); s.charts = (s.charts ?? []).filter((c) => c.id !== cdel.dataset.chartDel); ui.chartSel = null; save(); render(); return; }
     const chart = t.closest('[data-chart]'); if (chart) { if (ui.chartSel !== chart.dataset.chart) { ui.chartSel = chart.dataset.chart; root.querySelectorAll('.xl-chart').forEach((c) => c.classList.toggle('sel', c === chart)); } return; }
     const act = t.closest('[data-act]');
-    if (act && act.dataset.act === 'reset') { const e = curEx(); delete st.sheets[e.id]; if (ui.win?.id === e.id) { ui.anchor = ui.focus = 'A1'; ui.editing = false; ui.chartSel = null; } save(); render(); return; }
+    if (act && act.dataset.act === 'reset') { const e = curEx(); delete st.sheets[e.id]; delete st.done?.[e.id]; if (ui.win?.id === e.id) { ui.anchor = ui.focus = 'A1'; ui.editing = false; ui.chartSel = null; } save(); render(); return; }
     const tb = t.closest('[data-tb]'); if (tb && ui.win) { ui.win.min = !ui.win.min; render(); return; }
     const w = t.closest('[data-win]');
     if (w) { if (w.dataset.win === 'close') ui.win = null; else if (w.dataset.win === 'min') ui.win.min = true; else ui.win.max = !ui.win.max; ui.menu = null; render(); return; }
     const tab = t.closest('[data-xtab]'); if (tab) { ui.tab = tab.dataset.xtab; render(); return; }
-    const rb = t.closest('[data-rb]'); if (rb) { if (!rb.classList.contains('dis')) run(rb.dataset.rb); else say('Questa funzione non è disponibile nel laboratorio.'); return; }
+    const clr = t.closest('[data-clr]');
+    if (clr) { snap(); const s = winSheet(); const prev = ui.pop; ui.pop = null; if (clr.dataset.clr === '') setStyle(clr.dataset.prop, null); else setStyle(clr.dataset.prop, clr.dataset.clr); void prev; save(); render(); focusCell(); return; }
+    const bdr = t.closest('[data-bd]');
+    if (bdr) { snap(); applyBorders(winSheet(), selRange(), bdr.dataset.bd); ui.pop = null; save(); render(); focusCell(); return; }
+    const rb = t.closest('[data-rb]'); if (rb && rb.dataset.rb.startsWith('pop:')) { if (ui.pop?.kind === rb.dataset.rb.slice(4)) { ui.pop = null; render(); } else openPop(rb.dataset.rb.slice(4), rb); return; }
+    if (rb) { if (!rb.classList.contains('dis')) run(rb.dataset.rb); else say('Questa funzione non è disponibile nel laboratorio.'); return; }
     const fb = t.closest('[data-fb]'); if (fb) { cancel(); return; }
     const arrow = t.closest('[data-filter-col]');
     if (arrow) { const c = Number(arrow.dataset.filterCol); ui.menu = ui.menu?.col === c ? null : { col: c }; render(); return; }
     const fv = t.closest('[data-fv]');
     if (fv) { const s = winSheet(), c = ui.menu.col; if (fv.dataset.fv === '') s.filter = null; else { s.filter = { col: c, value: fv.dataset.fv }; s.flags.filtered = true; } ui.menu = null; ui.msg = s.filter ? `Vedi solo le righe con «${s.filter.value}». Le altre sono nascoste, non cancellate.` : 'Tutte le righe sono visibili.'; save(); render(); return; }
     if (ui.menu && !t.closest('.xl-menu')) { ui.menu = null; root.querySelector('.xl-menu')?.remove(); }
+    if (ui.pop && !t.closest('.xl-pop')) { ui.pop = null; root.querySelector('.xl-pop')?.remove(); }
   });
   root.addEventListener('dblclick', (ev) => {
     const h = ev.target.closest('[data-handle]');
-    if (h) { ev.preventDefault(); run('fillDown'); return; }
+    if (h) { ev.preventDefault(); return; }
     if (ev.target.closest('[data-cell]') && !ev.target.closest('[data-filter-col]')) startEdit(raw());
   });
   root.addEventListener('pointerdown', (ev) => {
     const td = ev.target.closest('[data-cell]');
     if (!td || ev.target.closest('[data-filter-col]') || ev.button > 0) return;
     const ref = td.dataset.cell;
-    if (ev.target.closest('[data-handle]')) { const now = Date.now(); if (now - ui.lastTap.t < 500 && ui.lastTap.ref === 'handle') { ev.preventDefault(); run('fillDown'); ui.lastTap = { ref: '', t: 0 }; } else ui.lastTap = { ref: 'handle', t: now }; return; }
+    if (ev.target.closest('[data-handle]')) {
+      if (ui.editing) return;
+      ev.preventDefault(); ui.fh = { g: selRange(), t: null, moved: false, x: ev.clientX, y: ev.clientY }; ev.target.closest('[data-handle]').setPointerCapture?.(ev.pointerId); return;
+    }
     if (ui.editing && pointMode()) { ev.preventDefault(); pointInsert(ref, ref); ui.focus = ref; ui.drag = ev.pointerType === 'mouse'; return; }
     if (ui.editing) commit();
     const now = Date.now(), same = ui.lastTap.ref === ref && now - ui.lastTap.t < 450 && ev.pointerType !== 'mouse';
@@ -517,13 +616,45 @@ ${ribbonHtml()}
     ui.drag = ev.pointerType === 'mouse';
     if (same) startEdit(raw());
   });
+  const fhRect = (g, ref) => {
+    const p = parseRef(ref), dv = p.r > g.r2 ? p.r - g.r2 : p.r < g.r1 ? p.r - g.r1 : 0, dh = p.c > g.c2 ? p.c - g.c2 : p.c < g.c1 ? p.c - g.c1 : 0;
+    if (!dv && !dh) return null;
+    const vert = Math.abs(dv) >= Math.abs(dh), d = vert ? dv : dh, dir = vert ? (d > 0 ? 'down' : 'up') : (d > 0 ? 'right' : 'left');
+    const r = { ...g }; if (dir === 'down') r.r2 += d; else if (dir === 'up') r.r1 += d; else if (dir === 'right') r.c2 += d; else r.c1 += d;
+    return { dir, count: Math.abs(d), rect: r };
+  };
+  const paintFillPrev = () => {
+    root.querySelectorAll('.fillprev').forEach((td) => td.classList.remove('fillprev'));
+    const f = ui.fh?.t && fhRect(ui.fh.g, ui.fh.t); if (!f) return;
+    for (let r = f.rect.r1; r <= f.rect.r2; r++) for (let c = f.rect.c1; c <= f.rect.c2; c++) root.querySelector(`[data-cell="${refName(c, r)}"]`)?.classList.add('fillprev');
+  };
   root.addEventListener('pointermove', (ev) => {
+    if (ui.fh) {
+      if (Math.hypot(ev.clientX - ui.fh.x, ev.clientY - ui.fh.y) > 6) ui.fh.moved = true;
+      const td = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('[data-cell]');
+      if (ui.fh.moved && td && td.dataset.cell !== ui.fh.t) { ui.fh.t = td.dataset.cell; paintFillPrev(); }
+      return;
+    }
     if (!ui.drag) return;
     const td = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('[data-cell]');
     if (!td || td.dataset.cell === ui.focus) return;
     if (ui.point?.a) { ui.focus = td.dataset.cell; pointInsert(ui.point.a, ui.focus); }
     else if (!ui.editing) { ui.focus = td.dataset.cell; paintSel(); }
   });
+  const endFill = () => {
+    const fh = ui.fh; if (!fh) return; ui.fh = null; root.querySelectorAll('.fillprev').forEach((td) => td.classList.remove('fillprev'));
+    try {
+      if (fh.moved && fh.t) {
+        const f = fhRect(fh.g, fh.t); if (!f) return;
+        snap(); setSel(autoFill(winSheet(), fh.g, f.dir, f.count)); ui.msg = 'Riempimento automatico: Excel continua la serie (numeri, mesi, giorni) o copia la formula.';
+      } else {
+        const now = Date.now();
+        if (now - ui.lastTap.t < 500 && ui.lastTap.ref === 'handle') { ui.lastTap = { ref: '', t: 0 }; dblFill(); } else { ui.lastTap = { ref: 'handle', t: now }; return; }
+      }
+    } catch (err) { ui.msg = err.message; }
+    save(); render(); focusCell();
+  };
+  root.addEventListener('pointerup', endFill); root.addEventListener('pointercancel', () => { ui.fh = null; });
   const endDrag = () => { if (ui.drag) { ui.drag = false; if (ui.editing && ui.point) { inp().focus(); } else focusCell(); } };
   root.addEventListener('pointerup', endDrag); root.addEventListener('pointercancel', endDrag);
   root.addEventListener('focusin', (ev) => { if (ev.target.id === 'xl-input') { ui.editing = true; root.querySelectorAll('.xl-fbtns [data-fb],.xl-fbtns [type=submit]').forEach((b) => b.classList.add('on')); refreshEdit(); } });
@@ -552,6 +683,13 @@ ${ribbonHtml()}
     if (icn && ev.key === 'Enter') { ev.preventDefault(); const id = icn.dataset.dicon; if (id !== 'bin') openFile(id); return; }
     const cell = t.closest?.('[data-cell]');
     if (!cell) return;
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      const k = ev.key.toLowerCase(), map = { c: 'copy', x: 'cut', z: ev.shiftKey ? 'redo' : 'undo', y: 'redo', b: 'bold', i: 'italic', u: 'under', d: 'fillDown' };
+      if (k === 'v') { if (ui.clip) { ev.preventDefault(); run('paste'); } return; }
+      if (k === 'a') { ev.preventDefault(); const ar = usedArea(winSheet()); ui.anchor = 'A1'; ui.focus = ar ? refName(ar.right, ar.bottom) : 'A1'; paintSel(); return; }
+      if (map[k]) { ev.preventDefault(); run(map[k]); return; }
+    }
+    if (ev.key === 'Escape' && ui.clip) { ui.clip = null; render(); focusCell(); return; }
     const p = parseRef(ui.anchor);
     const mv = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Tab: [ev.shiftKey ? -1 : 1, 0], Enter: [0, ev.shiftKey ? -1 : 1] }[ev.key];
     if (mv) {
@@ -574,6 +712,11 @@ ${ribbonHtml()}
   root.addEventListener('pointermove', (ev) => { if (!cd) return; cd.c.x = Math.max(0, Math.round(cd.x0 + ev.clientX - cd.sx)); cd.c.y = Math.max(0, Math.round(cd.y0 + ev.clientY - cd.sy)); cd.el.style.left = cd.c.x + 'px'; cd.el.style.top = cd.c.y + 'px'; });
   const endChart = () => { if (cd) { cd = null; save(); } };
   root.addEventListener('pointerup', endChart); root.addEventListener('pointercancel', endChart);
+  root.addEventListener('paste', (ev) => {
+    if (!ui.win || ev.target.closest?.('input') || ui.clip) return;
+    const text = ev.clipboardData?.getData('text/plain'); if (!text) return;
+    ev.preventDefault(); snap(); setSel(pasteText(winSheet(), text, ui.anchor)); ui.msg = 'Incollato.'; save(); render(); focusCell();
+  });
   const tick = setInterval(() => { if (!root.isConnected) { clearInterval(tick); return; } const c = clock(), el = root.querySelector('#pc-clock'); if (el) el.innerHTML = `${c.t}<br>${c.d}`; }, 20000);
   render();
   return { state: () => st, ui, open: openFile };

@@ -33,6 +33,7 @@ function tokenize(src) {
     if ((m = /^\$?[A-Za-z]{1,2}\$?\d{1,3}(?![A-Za-z0-9(])/.exec(src.slice(i)))) { out.push({ t: 'ref', v: m[0].toUpperCase() }); i += m[0].length; continue; }
     if ((m = /^[A-Za-z][A-Za-z0-9.]*(?=\()/.exec(src.slice(i)))) { out.push({ t: 'fn', v: m[0].toUpperCase() }); i += m[0].length; continue; }
     if ((m = /^(?:<>|>=|<=|[-+*/^&=<>():;%])/.exec(src.slice(i)))) { out.push({ t: 'op', v: m[0] }); i += m[0].length; continue; }
+    if ((m = /^(VERO|FALSO)(?![A-Za-z0-9.(])/i.exec(src.slice(i)))) { out.push({ t: 'bool', v: m[1].toUpperCase() === 'VERO' }); i += m[0].length; continue; }
     throw E.name;
   }
   return out;
@@ -49,7 +50,7 @@ function parse(src) {
     const t = toks[p++];
     if (!t) throw E.value;
     if (t.t === 'num') return { k: 'lit', v: t.v };
-    if (t.t === 'str') return { k: 'lit', v: t.v };
+    if (t.t === 'str' || t.t === 'bool') return { k: 'lit', v: t.v };
     if (t.t === 'ref') {
       if (isOp(':')) { p++; const b = toks[p++]; if (!b || b.t !== 'ref') throw E.ref; return { k: 'range', a: t.v, b: b.v }; }
       return { k: 'ref', v: t.v };
@@ -177,6 +178,41 @@ export function valueOf(sheet, ref, stack = []) {
         const sum = a[2] ? (a[2].k === 'range' ? rangeCells(a[2].a, a[2].b) : null) : crit;
         if (!sum) return E.value;
         return crit.reduce((s, c, i) => { const v = valueOf(sheet, sum[i], [...stack, ref]); return ok(valueOf(sheet, c, [...stack, ref])) && typeof v === 'number' ? s + v : s; }, 0);
+      }
+      case 'ASS': { const x = num(ev(a[0])); return x instanceof Err ? x : Math.abs(x); }
+      case 'RADQ': { const x = num(ev(a[0])); return x instanceof Err ? x : x < 0 ? new Err('#NUM!') : Math.sqrt(x); }
+      case 'POTENZA': { const x = num(ev(a[0])), y = num(ev(a[1])); return x instanceof Err ? x : y instanceof Err ? y : x ** y; }
+      case 'MEDIANA': { const v = numbers(a); if (v instanceof Err) return v; if (!v.length) return new Err('#NUM!'); const w = [...v].sort((x, y) => x - y), m = w.length >> 1; return w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2; }
+      case 'CONTA.VUOTE': { const v = args(a); return v.filter((x) => x.v === '').length; }
+      case 'MAIUSC': { const v = ev(a[0]); return v instanceof Err ? v : String(v).toUpperCase(); }
+      case 'MINUSC': { const v = ev(a[0]); return v instanceof Err ? v : String(v).toLowerCase(); }
+      case 'LUNGHEZZA': { const v = ev(a[0]); return v instanceof Err ? v : String(v).length; }
+      case 'SINISTRA': { const v = ev(a[0]), k = a[1] ? num(ev(a[1])) : 1; return v instanceof Err ? v : k instanceof Err ? k : String(v).slice(0, k); }
+      case 'DESTRA': { const v = ev(a[0]), k = a[1] ? num(ev(a[1])) : 1; return v instanceof Err ? v : k instanceof Err ? k : k ? String(v).slice(-k) : ''; }
+      case 'CONCATENA': case 'CONCAT': { const v = args(a); const err = v.find((x) => x.v instanceof Err); return err ? err.v : v.map((x) => (typeof x.v === 'number' ? String(x.v).replace('.', ',') : x.v)).join(''); }
+      case 'OGGI': return new Date().toLocaleDateString('it-IT');
+      case 'MEDIA.SE': {
+        if (a.length < 2 || a.length > 3 || a[0].k !== 'range') return E.value;
+        const ok = matcher(ev(a[1])), crit = rangeCells(a[0].a, a[0].b);
+        const avg = a[2] ? (a[2].k === 'range' ? rangeCells(a[2].a, a[2].b) : null) : crit;
+        if (!avg) return E.value;
+        const hit = crit.map((c, i) => (ok(valueOf(sheet, c, [...stack, ref])) ? valueOf(sheet, avg[i], [...stack, ref]) : null)).filter((x) => typeof x === 'number');
+        return hit.length ? hit.reduce((x, y) => x + y, 0) / hit.length : E.div;
+      }
+      case 'CERCA.VERT': {
+        if (a.length < 3 || a.length > 4 || a[1].k !== 'range') return E.value;
+        const key = ev(a[0]), col = num(ev(a[2])), exact = a[3] ? !ev(a[3]) : false;
+        if (key instanceof Err) return key; if (col instanceof Err) return col;
+        const x = parseRef(a[1].a), y = parseRef(a[1].b);
+        if (col < 1 || col > Math.abs(y.c - x.c) + 1) return E.ref;
+        const same = (p, q) => (typeof p === 'string' && typeof q === 'string' ? p.toLowerCase() === q.toLowerCase() : p === q);
+        let best = null;
+        for (let r = Math.min(x.r, y.r); r <= Math.max(x.r, y.r); r++) {
+          const k = valueOf(sheet, refName(Math.min(x.c, y.c), r), [...stack, ref]);
+          if (same(k, key)) { best = r; break; }
+          if (!exact && typeof k === 'number' && typeof key === 'number' && k <= key) best = r;
+        }
+        return best === null ? E.na : valueOf(sheet, refName(Math.min(x.c, y.c) + col - 1, best), [...stack, ref]);
       }
       case 'E': { const v = a.map(ev); return v.find((x) => x instanceof Err) ?? v.every(Boolean); }
       case 'O': { const v = a.map(ev); return v.find((x) => x instanceof Err) ?? v.some(Boolean); }
@@ -308,11 +344,12 @@ export const EXERCISES = [
 const CELL_KEY = /^[A-L]\d{1,3}$/;
 /** Cartella di lavoro vuota (icona di Excel sul desktop): non fa parte degli esercizi. */
 export const FREE = { id: 'libero', lesson: 0, title: 'Cartel1', file: 'Cartel1', intro: '', cols: 12, rows: 30, cells: {}, tasks: [], success: '' };
-export function newState() { return { version: 1, ex: 0, selected: 'A1', sheets: {}, opened: [] }; }
+export function newState() { return { version: 1, ex: 0, selected: 'A1', sheets: {}, opened: [], done: {} }; }
 export function restore(value) {
   const st = newState();
   if (!value || value.version !== 1 || typeof value.sheets !== 'object' || !value.sheets) return st;
   if (Number.isInteger(value.ex) && value.ex >= 0 && value.ex < EXERCISES.length) st.ex = value.ex;
+  if (value.done && typeof value.done === 'object') for (const ex of EXERCISES) { const d = value.done[ex.id]; if (Array.isArray(d)) st.done[ex.id] = ex.tasks.map((_, i) => d[i] === true); }
   st.opened = Array.isArray(value.opened) ? value.opened.filter((x) => EXERCISES.some((e) => e.id === x)) : [];
   for (const ex of [...EXERCISES, FREE]) {
     const saved = value.sheets[ex.id];
@@ -331,8 +368,14 @@ export function restore(value) {
       const o = {};
       if (v.b === true) o.b = true;
       if (v.i === true) o.i = true;
+      if (v.u === true) o.u = true;
       if (['l', 'c', 'r'].includes(v.al)) o.al = v.al;
-      if (['eur', 'pct', 'gen'].includes(v.fmt)) o.fmt = v.fmt;
+      if (['eur', 'pct', 'gen', 'num'].includes(v.fmt)) o.fmt = v.fmt;
+      if (Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 8) o.dec = v.dec;
+      if (Number.isInteger(v.sz) && v.sz >= 8 && v.sz <= 40) o.sz = v.sz;
+      if (typeof v.fg === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.fg)) o.fg = v.fg;
+      if (typeof v.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.bg)) o.bg = v.bg;
+      if (v.bd && typeof v.bd === 'object') { const bd = {}; for (const k of ['t', 'b', 'l', 'r']) if (v.bd[k] === true) bd[k] = true; if (Object.keys(bd).length) o.bd = bd; }
       if (Object.keys(o).length) sheet.styles[k] = o;
     }
     const so = saved.flags?.sorted;
@@ -345,6 +388,12 @@ export function restore(value) {
 }
 export const sheetOf = (st, ex) => (st.sheets[ex.id] ??= createSheet(ex.cells));
 export const taskStatus = (ex, sheet) => ex.tasks.map((t) => ({ title: t.title, help: t.help, done: Boolean(t.done(sheet)) }));
+/** Como taskStatus, pero un paso ya cumplido queda cumplido aunque luego se cambien los datos (se guarda en st.done). */
+export function stickyStatus(st, ex) {
+  const list = taskStatus(ex, sheetOf(st, ex)), memo = (st.done ??= {})[ex.id] ??= ex.tasks.map(() => false);
+  list.forEach((t, i) => { if (t.done) memo[i] = true; else if (memo[i]) t.done = true; });
+  return list;
+}
 
 // ---------- interfaz ----------
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
