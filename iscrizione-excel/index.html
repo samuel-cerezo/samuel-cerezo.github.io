@@ -198,10 +198,11 @@ $('t-toggle').onclick = async () => {
   await fetch(`${base}/enrollments`, { method: 'PATCH', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ open: $('t-toggle').dataset.open === 'true' }) });
   tLoad(); init();
 };
+const csvName = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value])); return `iscritti-corso_${p.day}${p.month}${p.year}_${p.hour}${p.minute}${p.second}.csv`; };
 $('t-csv').onclick = async () => {
   const res = await fetch(`${base}/enrollments?format=csv`, { headers: auth() });
   if (!res.ok) return tmsg('Non è stato possibile scaricare il file.');
-  const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `iscrizioni-${CONFIG.slug}.csv`; a.click(); URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = csvName(); a.click(); URL.revokeObjectURL(url);
 };
 $('t-reload').onclick = tLoad;
 $('t-out').onclick = () => { sessionStorage.removeItem(TKEY); tLoad(); };
