@@ -109,9 +109,11 @@ footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.
     </div>
     <div id="t-panel" hidden>
       <p id="t-state" class="text"></p>
+      <p id="t-mail" class="text"></p>
       <div class="row">
         <button id="t-toggle" type="button"></button>
         <button id="t-csv" type="button" class="sec">Scarica per Excel</button>
+        <button id="t-test" type="button" class="sec">Invia mail di prova</button>
         <button id="t-reload" type="button" class="sec">Aggiorna</button>
         <button id="t-out" type="button" class="sec">Esci</button>
       </div>
@@ -228,6 +230,9 @@ async function tLoad() {
   if (res.status === 401) { sessionStorage.removeItem(TKEY); return tLoad(); }
   const d = await res.json();
   $('t-state').textContent = `Iscrizioni ${d.open ? 'APERTE' : 'CHIUSE'} · ${d.count} iscritti`;
+  const m = d.mail, last = m?.last;
+  const via = { gmail: 'Gmail (script di Google)', resend: 'Resend', nessuno: 'nessuno configurato' }[m?.via] ?? '—';
+  $('t-mail').textContent = `Mail agli iscritti: invio con ${via}. ` + (last ? `Ultimo invio (${last.kind === 'prova' ? 'prova' : 'conferma'}, ${new Date(last.at).toLocaleString('it-IT')}): ${last.ok ? 'riuscito' : `NON riuscito. ${last.reason ?? ''}`}` : 'Nessun invio ancora registrato.');
   $('t-toggle').textContent = d.open ? 'Chiudi le iscrizioni' : 'Apri le iscrizioni'; $('t-toggle').dataset.open = String(!d.open);
   const table = $('t-table'); table.replaceChildren();
   const head = document.createElement('tr'); ['Nome', 'Amministrazione', 'Sede', 'Cellulare', 'Mail', 'UIL', ''].forEach((h) => head.append(cell('th', h))); table.append(head);
@@ -255,6 +260,15 @@ $('t-csv').onclick = async () => {
   const res = await fetch(`${base}/enrollments?format=csv`, { headers: auth() });
   if (!res.ok) return tmsg('Non è stato possibile scaricare il file.');
   const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = csvName(); a.click(); URL.revokeObjectURL(url);
+};
+$('t-test').onclick = async () => {
+  tmsg('Invio della mail di prova…');
+  try {
+    const res = await fetch(`${base}/enrollments/test-mail`, { method: 'POST', headers: auth() });
+    const j = await res.json().catch(() => ({}));
+    tmsg(res.ok ? (j.ok ? 'Mail di prova inviata al tuo indirizzo di avviso: controlla la posta.' : `Mail di prova NON inviata. ${j.reason ?? ''}`) : res.status === 400 ? 'Manca l’indirizzo di avviso (NOTIFY_EMAIL).' : 'Non è stato possibile inviare la prova.');
+  } catch { tmsg('Connessione non riuscita.'); }
+  tLoad();
 };
 $('t-reload').onclick = tLoad;
 $('t-out').onclick = () => { sessionStorage.removeItem(TKEY); tLoad(); };
