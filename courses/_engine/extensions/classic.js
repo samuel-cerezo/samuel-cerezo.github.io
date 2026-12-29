@@ -445,11 +445,14 @@ function openSelected(){
 }
 
 
+/** Escucha en toda la página, menos lo que pasa dentro del PC virtual: el laboratorio gestiona sus propios eventos.
+ *  composedPath() y no closest(): el laboratorio puede haber redibujado (y desconectado) el elemento pulsado. */
+const onPage = (type, fn) => document.addEventListener(type, (e) => { if (!e.composedPath().some((n) => n.classList?.contains('pcw'))) fn(e); });
 function wire() {
   const refresh = () => { if (document.hidden || !content || current.page === 'pclab' || labKind !== 'sheet') return; if (['lab', 'home', 'certificate'].includes(current.page) && !document.activeElement?.closest?.('form,input,textarea')) route(true); };
   window.addEventListener('storage', (e) => { if (e.key === labKey + '-sheet') refresh(); });
   document.addEventListener('visibilitychange', refresh); window.addEventListener('focus', refresh);
-  document.addEventListener('click', (e) => {
+  onPage('click', (e) => {
     if (e.target.closest('#menu-toggle')) { const open = document.body.classList.toggle('nav-open'); document.getElementById('menu-toggle').setAttribute('aria-expanded', String(open)); return; }
     if (e.target.closest('.sidebar a')) { document.body.classList.remove('nav-open'); document.getElementById('menu-toggle')?.setAttribute('aria-expanded', 'false'); }
     const toggle = e.target.closest('[data-toggle]'); if (toggle && content.canManage) { const n = Number(toggle.dataset.toggle), cur = new Set(content.state.released || []); if (cur.has(n)) cur.delete(n); else cur.add(n); saveAdmin([...cur].sort((x, y) => x - y), content.state.meetingUrl); return; }
@@ -487,7 +490,7 @@ function wire() {
       notify(p.done[l.key] ? 'Un altro passo fatto. Puoi sempre tornare a ripassare.' : 'Lezione segnata come da completare.');
     }
   });
-  document.addEventListener('keydown', (e) => {
+  onPage('keydown', (e) => {
     if (e.key === 'Escape') { document.body.classList.remove('nav-open'); document.getElementById('menu-toggle')?.setAttribute('aria-expanded', 'false'); }
     const tab = e.target.closest('[role="tab"]');
     if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -497,8 +500,8 @@ function wire() {
     i = e.key === 'Home' ? 0 : e.key === 'End' ? 3 : (i + (e.key === 'ArrowRight' ? 1 : 3)) % 4;
     location.hash = `lezione-${current.id}${i === 0 ? '' : '/' + tabs[i]}`;
   });
-  document.addEventListener('input', (e) => { if (e.target.id === 'memo-text') storage.set(memoKey, e.target.value); });
-  document.addEventListener('submit', (e) => {
+  onPage('input', (e) => { if (e.target.id === 'memo-text') storage.set(memoKey, e.target.value); });
+  onPage('submit', (e) => {
     if (e.target.id === 'zoom-form') { e.preventDefault(); saveAdmin(content.state.released || [], document.getElementById('zoom-url').value.trim()); return; }
     if (e.target.id === 'login-form') {
       e.preventDefault();
@@ -524,12 +527,12 @@ function wire() {
     message.className = 'form-message'; message.textContent = 'Download avviato. Ora cerca “' + filename + '.txt” nella cartella scelta o in Download, poi aprilo per verificare il testo.';
   });
   document.getElementById('text-size').addEventListener('click', () => { largeText = !largeText; storage.set(textKey, largeText); applyTextSize(); notify(largeText ? 'Testo ingrandito.' : 'Dimensione del testo ripristinata.'); });
- document.addEventListener('change',e=>{
+ onPage('change', e=>{
   const form=e.target.closest('#review-form');if(form&&e.target.matches('input[type="radio"]')){
    const attempt=attempts.get(Number(form.dataset.lesson));attempt.answers[Number(e.target.name.split('-')[1])]=Number(e.target.value);
   }
  });
- document.addEventListener('submit',e=>{
+ onPage('submit', e=>{
   if(e.target.id==='review-form'){
    e.preventDefault();const id=Number(e.target.dataset.lesson);const a=attempts.get(id);a.checked=true;
    const lesson=content.lessons.find(l=>l.id===id);recordQuiz(lesson,a);document.getElementById('lesson-panel').innerHTML=quizPage(lesson);
@@ -539,7 +542,7 @@ function wire() {
    e.preventDefault();try{const name=document.getElementById('lab-name').value;if(labForm==='new')addFolder(lab,name);else rename(lab,lab.selected,name);labForm=null;labMessage='Operazione completata. Osserva il nome nell’elenco.';}catch(error){labMessage=error.message;}refreshLab();
   }
  });
- document.addEventListener('click',e=>{
+ onPage('click', e=>{
   const retry=e.target.closest('[data-review-retry]');if(retry){const id=Number(retry.dataset.reviewRetry);attempts.set(id,{answers:[],checked:false});const l=content.lessons.find(l=>l.id===id);document.getElementById('lesson-panel').innerHTML=quizPage(l);document.querySelector('.quiz-question input')?.focus();return;}
   const mode=e.target.closest('[data-lab-mode]');if(mode){labMode=mode.dataset.labMode;refreshLab();return;}
   const item=e.target.closest('[data-lab-item]');if(item){selectLab(item.dataset.labItem);return;}
@@ -558,7 +561,7 @@ function wire() {
   }catch(error){labMessage=error.message;}
   refreshLab();
  });
- document.addEventListener('dblclick',e=>{const item=e.target.closest('[data-lab-item]');if(item){lab.selected=item.dataset.labItem;try{openSelected();}catch(error){labMessage=error.message;refreshLab();}}});
+ onPage('dblclick', e=>{const item=e.target.closest('[data-lab-item]');if(item){lab.selected=item.dataset.labItem;try{openSelected();}catch(error){labMessage=error.message;refreshLab();}}});
   window.addEventListener('hashchange', () => { if (content) route(); });
 }
 

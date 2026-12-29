@@ -5,7 +5,7 @@ const { parseRef, refName, colName, valueOf, isFormula, Err, parseNumber, parseD
 const { autoFill, autoFillEnd, copyRange, pasteClip, pasteText, textOf, decimalsOf, applyBorders, BORDER_MODES, borderCss } = await import(`./pc-edit.js${V}`);
 const { chartData, chartSvgOf, chartOps, chartTitle, measure, CHART_TYPES } = await import(`./pc-ops.js${V}`);
 const S = await import(`./pc-sheet.js${V}`);
-const { IC, ribbon, tx, paletteHtml, fileControl, esc } = await import(`./pc-ui.js${V}`);
+const { IC, ribbon, ribbonNav, tx, paletteHtml, fileControl, esc } = await import(`./pc-ui.js${V}`);
 const { COLS, ROWS, rangeOf, rangeText, gText, parseRange, inG, cellsIn, colW, rowH, rowHidden, mergeAt, region, usedRange } = S;
 
 // ---------- ayuda al escribir fórmulas (puro, con tests) ----------
@@ -185,6 +185,7 @@ export function createExcel(win, host) {
   const HW = () => Math.round(40 * zoom), HH = () => Math.round(22 * zoom);
   const doc = () => file.doc, sh = () => doc().sheets[doc().active], $ = (q) => body.querySelector(q), raw = (r = a) => sh().cells[r] ?? '', range = () => { let g = rangeOf(a, f); for (let ch = true; ch;) { ch = false; for (const m of sh().merges) if (S.hits(m, g) && (m.c1 < g.c1 || m.c2 > g.c2 || m.r1 < g.r1 || m.r2 > g.r2)) { g = { c1: Math.min(m.c1, g.c1), c2: Math.max(m.c2, g.c2), r1: Math.min(m.r1, g.r1), r2: Math.max(m.r2, g.r2) }; ch = true; } } return g; };
   body.innerHTML = `<div class="rtabs" role="tablist"></div><div class="rbx"></div><form class="fbar" autocomplete="off"><input class="nbox" aria-label="Casella nome" spellcheck="false" autocapitalize="characters"><button type="button" class="fb no" aria-label="Annulla" tabindex="-1">✕</button><button type="button" class="fb ok" aria-label="Invio" tabindex="-1">✓</button><button type="button" class="fb fx" aria-label="Inserisci funzione" tabindex="-1">fx</button><textarea class="bar" rows="1" maxlength="1000" spellcheck="false" autocapitalize="off" aria-label="Barra della formula"></textarea></form><div class="mid"><div class="gs" tabindex="0" role="grid" aria-label="Foglio di calcolo"><div class="gw"></div></div><aside class="pv" hidden></aside></div><div class="shs"></div><div class="stb"><span class="st-m" role="status"></span><span class="st-c"></span><span class="st-z"><button type="button" data-z="-" aria-label="Zoom indietro" tabindex="-1">−</button><b></b><button type="button" data-z="+" aria-label="Zoom avanti" tabindex="-1">+</button></span></div><div class="assist"></div>`;
+  ribbonNav(body.querySelector('.rbx'));
   const gs = $('.gs'), gw = $('.gw'), bar = $('.bar'), nbox = $('.nbox'), assist = $('.assist');
 
   // ---------- cambios y deshacer ----------
@@ -204,7 +205,7 @@ export function createExcel(win, host) {
   };
   function renderRibbon() {
     const ctx = [...(chart ? ['Struttura grafico'] : []), ...(sh().pivot ? ['Analisi tabella pivot'] : [])], tabs = ['File', ...Object.keys(RIB).filter((t) => !['Struttura grafico', 'Analisi tabella pivot'].includes(t)), ...ctx]; if (!tabs.includes(tab)) tab = 'Home';
-    $('.rtabs').innerHTML = tabs.map((t) => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}" class="${t === tab ? 'on' : ''}${ctx.includes(t) ? ' ctxt' : ''}" tabindex="-1">${esc(t)}</button>`).join('');
+    $('.rtabs').innerHTML = tabs.map((t) => `<button type="button" role="tab" data-rtab="${esc(t)}" aria-selected="${t === tab}" class="${t === tab ? 'on' : ''}${ctx.includes(t) ? ' ctxt' : ''}" tabindex="-1">${esc(t)}</button>`).join('');
     const x = $('.rbx .ribbon')?.scrollLeft ?? 0, same = $('.rbx').dataset.t === tab; $('.rbx').innerHTML = ribbon(RIB[tab], state); $('.rbx').dataset.t = tab; if (same) $('.rbx .ribbon').scrollLeft = x;
   }
   function geometry() { const s = sh(); X = [HW()]; Y = [HH()]; for (let c = 1; c <= COLS; c++) X[c] = X[c - 1] + Math.round(colW(s, c) * zoom); for (let r = 1; r <= ROWS; r++) Y[r] = Y[r - 1] + (rowHidden(s, r) ? 0 : Math.round(rowH(s, r) * zoom)); }
@@ -487,8 +488,8 @@ export function createExcel(win, host) {
   gs.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(e.deltaY < 0 ? 0.1 : -0.1); } }, { passive: false });
   body.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.pointerType && e.pointerType !== 'mouse') return; const p = { x: e.clientX, y: e.clientY }; const s = e.target.closest('[data-sh]'); if (s && s.dataset.sh !== '+') { goSheet(+s.dataset.sh); sheetMenu(p, +s.dataset.sh); return; } if (e.target.closest('.backstage,.pv')) return; const c = e.target.closest('[data-cht]'); if (c) { ui.menu(p, [{ label: 'Taglia', ic: IC.cut, act: () => doCopy(true) }, { label: 'Copia', ic: IC.copy, key: 'Ctrl+C', act: () => doCopy(false) }, '-', { label: 'Modifica titolo', act: editTitle }, { label: 'Seleziona dati...', act: () => run('cdata') }, { label: 'Elimina', ic: IC.del, key: 'Canc', act: () => clearCells() }]); return; } if (e.target.closest('[data-ch]')) return headMenu(p, 'c'); if (e.target.closest('[data-rh]')) return headMenu(p, 'r'); if (e.target.closest('.gs')) cellMenu(p); });
   win.el.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tab]'), rb = e.target.closest('[data-rb]'), s = e.target.closest('[data-sh]'), fa = e.target.closest('[data-fa]'), z = e.target.closest('[data-z]'), g = e.target.closest('[data-sug]'), chip = e.target.closest('[data-chip]');
-    if (t) { if (t.dataset.tab === 'File') { if (commit('stay')) file.backstage(); } else { tab = t.dataset.tab; renderRibbon(); } return; } if (rb) { if (rb.getAttribute('aria-disabled') === 'true') { if (rb.dataset.rb === 'x') run('x'); return; } if (rb.dataset.rb === 'paste' && !e.target.closest('.lb')) { doPaste(); return; } if (rb.dataset.rb === 'sum' && !e.target.closest('.ch')) { autosum(); return; } run(rb.dataset.rb, rb); return; }
+    const t = e.target.closest('[data-rtab]'), rb = e.target.closest('[data-rb]'), s = e.target.closest('[data-sh]'), fa = e.target.closest('[data-fa]'), z = e.target.closest('[data-z]'), g = e.target.closest('[data-sug]'), chip = e.target.closest('[data-chip]');
+    if (t) { if (t.dataset.rtab === 'File') { if (commit('stay')) file.backstage(); } else { tab = t.dataset.rtab; renderRibbon(); } return; } if (rb) { if (rb.getAttribute('aria-disabled') === 'true') { if (rb.dataset.rb === 'x') run('x'); return; } if (rb.dataset.rb === 'paste' && !e.target.closest('.lb')) { doPaste(); return; } if (rb.dataset.rb === 'sum' && !e.target.closest('.ch')) { autosum(); return; } run(rb.dataset.rb, rb); return; }
     if (s) { if (s.dataset.sh === '+') { if (commit('stay')) addSheet(); } else goSheet(+s.dataset.sh); return; } if (fa) { filterMenu(+fa.dataset.fa, fa); return; } if (e.target.closest('[data-dva]')) { dvMenu(); return; } if (z) { setZoom(z.dataset.z === '+' ? 0.1 : -0.1); return; } if (g) { takeSug(+g.dataset.sug); return; } if (chip) { if (!chip.dataset.moved) chipMenu(chip); return; } if (e.target.closest('.no')) cancel(); if (e.target.closest('.ok')) commit('stay'); if (e.target.closest('.fx')) fxDlg(); if (e.target.closest('[data-pv]')) { panel = false; render(); }
   });
   body.addEventListener('dblclick', (e) => { const s = e.target.closest('[data-sh]'); if (s && s.dataset.sh !== '+') renameSheet(+s.dataset.sh); });
