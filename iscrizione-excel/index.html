@@ -37,8 +37,7 @@ button:disabled{opacity:.6;cursor:wait}
 .msg{padding:.8rem 1rem;border-radius:8px;margin:1rem 10px 0}
 .msg.ok{background:#e4f2e9;color:#14502f}.msg.ko{background:#fbe9e6;color:var(--ko)}.msg.info{background:#eaf0fb;color:var(--navy)}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.draft{margin:1.2rem 10px 0;border:2px dashed var(--orange);background:#fff8f3;border-radius:8px;padding:.8rem 1rem;font-size:.92rem}
-.draft .tag{color:#b4540b;font-weight:700}
+.draft{margin:1.2rem 10px 0;border:1px solid var(--border);background:#f8fafb;border-radius:8px;padding:.8rem 1rem;font-size:.92rem}
 details{margin-top:.5rem}summary{cursor:pointer;font-weight:600}
 .small{font-size:.9rem;color:#4a5a6a}
 .check{display:flex;gap:.6rem;align-items:flex-start;margin:1rem 10px 0;font-size:.95rem}.check input{width:1.2rem;height:1.2rem;margin-top:.25rem;flex:none}
@@ -89,9 +88,8 @@ footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.
     <div class="hp" aria-hidden="true"><label>Non compilare questo campo<input id="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 
     <div class="draft">
-      <span class="tag">BOZZA · da confermare con la UIL prima della pubblicazione.</span>
       <details open><summary>Informativa sulla privacy</summary>
-        <p class="small">Titolare del trattamento: <strong>UIL FP Lucca</strong> (<strong>[indicazione provvisoria, da confermare con la UIL]</strong>). Contatto: <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>. Finalità: gestire l’iscrizione e l’organizzazione del corso. Dati trattati: cognome e nome, amministrazione, sede, cellulare, mail e, se indichi di essere iscritto, la tua appartenenza alla UIL (dato che rivela l’adesione a un sindacato: categoria particolare di dati, art. 9 GDPR). Base giuridica: tuo consenso esplicito. Conservazione: <strong>[DA CONFERMARE: 180 giorni dall’invio]</strong>, poi cancellazione automatica; puoi chiedere la cancellazione prima scrivendo a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>. I dati sono visibili solo ai docenti/organizzatori del corso e non sono pubblicati. Hai diritto di accesso, rettifica, cancellazione, limitazione e opposizione, e di proporre reclamo al Garante Privacy. Non è obbligatorio indicare se sei iscritto, ma senza questa informazione non possiamo applicare la quota gratuita.</p>
+        <p class="small">Titolare del trattamento: <strong>UIL FP Lucca</strong>. Contatto: <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>. Finalità: gestire l’iscrizione e l’organizzazione del corso. Dati trattati: cognome e nome, amministrazione, sede, cellulare, mail e, se indichi di essere iscritto, la tua appartenenza alla UIL (dato che rivela l’adesione a un sindacato: categoria particolare di dati, art. 9 GDPR). Base giuridica: tuo consenso esplicito. Conservazione: <strong>180 giorni dall’invio</strong>, poi cancellazione automatica; puoi chiedere la cancellazione prima scrivendo a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>. I dati sono visibili solo ai docenti/organizzatori del corso e non sono pubblicati. Hai diritto di accesso, rettifica, cancellazione, limitazione e opposizione, e di proporre reclamo al Garante Privacy. Non è obbligatorio indicare se sei iscritto, ma senza questa informazione non possiamo applicare la quota gratuita.</p>
       </details>
     </div>
     <label class="check"><input id="consent" type="checkbox"> <span>Ho letto l’informativa e acconsento al trattamento dei miei dati, compresa l’indicazione di iscrizione alla UIL, per gestire l’iscrizione al corso.</span></label>
