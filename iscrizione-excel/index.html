@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Iscrizione · Primi passi con Excel e PowerPoint · UIL FP Lucca</title>
+<!--
+  Pagina autonoma (un solo file): funziona sia su samuel-cerezo.github.io sia caricata su
+  uilfpldilucca.altervista.org. Invia i dati al Worker di pdf2course (CONFIG.api); il Worker deve avere
+  l'origine di questa pagina in ALLOWED_ORIGINS. Nessun dato degli iscritti sta in questo file.
+-->
+<style>
+@font-face{font-family:"Source Sans 3";src:url("https://samuel-cerezo.github.io/courses/_engine/fonts/source-sans-3.woff2") format("woff2");font-weight:200 900;font-display:swap}
+:root{--green:#1e6b46;--navy:#142c68;--bg:#f3f7f4;--border:#d9e2dc;--ko:#a12a1a;--ok:#1e6b46;font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#1d2b3a;line-height:1.55;font-size:18px}
+header{background:var(--navy);color:#fff;padding:1rem 1.25rem;display:flex;align-items:center;gap:1rem}
+header img{height:56px;background:#fff;border-radius:8px;padding:4px}
+header b{font-size:1.2rem}
+main{max-width:680px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+h1{font-size:1.6rem;line-height:1.25;margin:.2rem 0 .3rem;color:var(--navy)}
+.lead{margin:0 0 1.2rem;color:#4a5a6a}
+.card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:1.25rem;margin-bottom:1.2rem}
+label{display:block;font-weight:600;margin:.9rem 0 .25rem}
+input[type=text],input[type=tel],input[type=email]{width:100%;font:inherit;padding:.7rem .8rem;border:1.5px solid #b8c6bd;border-radius:10px;background:#fff}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #bd5837;outline-offset:2px}
+fieldset{border:0;padding:0;margin:.9rem 0 0}
+legend{font-weight:600;padding:0;margin-bottom:.25rem}
+.radio,.check{display:flex;gap:.6rem;align-items:flex-start;font-weight:400;margin:.35rem 0}
+.radio input,.check input{width:1.3rem;height:1.3rem;margin-top:.2rem;flex:none}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:.85rem 1.4rem;background:var(--green);color:#fff;cursor:pointer;min-height:48px}
+button.sec{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+button:disabled{opacity:.6;cursor:wait}
+.msg{padding:.8rem 1rem;border-radius:12px;margin:1rem 0 0}
+.msg.ok{background:#e4f2e9;color:#14502f}.msg.ko{background:#fbe9e6;color:var(--ko)}.msg.info{background:#eaf0fb;color:var(--navy)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.draft{border:2px dashed #bd5837;background:#fff8f3;border-radius:12px;padding:.8rem 1rem;font-size:.95rem}
+.draft strong.tag{color:#bd5837}
+details{margin-top:.6rem}summary{cursor:pointer;font-weight:600}
+.small{font-size:.9rem;color:#4a5a6a}
+table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1px solid var(--border);padding:.35rem .4rem;text-align:left;vertical-align:top}
+.tbl{overflow-x:auto}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.8rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><img id="logo" alt="UIL FP Lucca" hidden><b>UIL FP Lucca · Formazione</b></header>
+<main>
+  <h1>Iscrizione al corso “Primi passi con Excel e PowerPoint”</h1>
+  <p class="lead">Online su Zoom · 6 incontri da 2 ore · ogni mercoledì dalle 18 alle 20, da mercoledì 10 marzo 2027.</p>
+
+  <div id="closed" class="card" hidden><strong>Le iscrizioni non sono ancora aperte.</strong><br>Riprova più tardi oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</div>
+  <div id="unavailable" class="card" hidden><strong>Il modulo non è raggiungibile in questo momento.</strong><br>Riprova tra poco oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</div>
+  <div id="done" class="card" hidden>
+    <div class="msg ok"><strong>Iscrizione inviata. Grazie!</strong><br>Ti contatteremo nel più breve tempo possibile.</div>
+    <p id="pay" class="small"></p>
+  </div>
+
+  <form id="form" class="card" novalidate hidden>
+    <h2 style="margin:0;font-size:1.2rem">Completa questa scheda con i tuoi dati</h2>
+    <label for="name">Cognome e nome</label>
+    <input id="name" type="text" autocomplete="name" maxlength="80" required>
+    <label for="administration">Di quale amministrazione sei dipendente</label>
+    <input id="administration" type="text" maxlength="120" required>
+    <label for="site">Sede</label>
+    <input id="site" type="text" maxlength="120" required>
+    <label for="phone">Cellulare</label>
+    <input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" required>
+    <label for="email">Mail (necessaria per accedere al corso)</label>
+    <input id="email" type="email" autocomplete="email" maxlength="254" required>
+    <fieldset>
+      <legend>Sei iscritto alla UIL?</legend>
+      <label class="radio"><input type="radio" name="uil" value="yes"> SÌ</label>
+      <label class="radio"><input type="radio" name="uil" value="no"> NO</label>
+    </fieldset>
+    <p class="small">Iscritti UIL: gratuito. Non iscritti: 120 euro IVA compresa.</p>
+
+    <div class="hp" aria-hidden="true"><label>Non compilare questo campo<input id="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+
+    <div class="draft" style="margin-top:1rem">
+      <strong class="tag">BOZZA · da confermare con la UIL prima della pubblicazione.</strong>
+      <details open><summary>Informativa sulla privacy</summary>
+        <p class="small">Titolare del trattamento: <strong>[DA CONFERMARE CON UIL: denominazione e contatti]</strong>. Finalità: gestire l’iscrizione e l’organizzazione del corso. Dati trattati: cognome e nome, amministrazione, sede, cellulare, mail e, se indichi di essere iscritto, la tua appartenenza alla UIL (dato che rivela l’adesione a un sindacato: categoria particolare di dati, art. 9 GDPR). Base giuridica: tuo consenso esplicito. Conservazione: <strong>[DA CONFERMARE: 180 giorni dall’invio]</strong>, poi cancellazione automatica; puoi chiedere la cancellazione prima scrivendo a <strong>[DA CONFERMARE: contatto]</strong>. I dati sono visibili solo ai docenti/organizzatori del corso e non sono pubblicati. Hai diritto di accesso, rettifica, cancellazione, limitazione e opposizione, e di proporre reclamo al Garante Privacy. Non è obbligatorio indicare se sei iscritto, ma senza questa informazione non possiamo applicare la quota gratuita.</p>
+      </details>
+    </div>
+    <label class="check" style="margin-top:.8rem"><input id="consent" type="checkbox"> <span>Ho letto l’informativa e acconsento al trattamento dei miei dati, compresa l’indicazione di iscrizione alla UIL, per gestire l’iscrizione al corso.</span></label>
+
+    <div id="error" class="msg ko" role="alert" hidden></div>
+    <div class="row"><button id="send" type="submit">Conferma scheda per iscrizione</button></div>
+  </form>
+
+  <section id="teacher" class="card" hidden>
+    <h2 style="margin:0 0 .4rem;font-size:1.2rem">Area docente</h2>
+    <div id="t-login">
+      <label for="t-code">Codice di Google Authenticator (6 cifre)</label>
+      <input id="t-code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code">
+      <div class="row"><button id="t-enter" type="button">Entra</button></div>
+    </div>
+    <div id="t-panel" hidden>
+      <p id="t-state"></p>
+      <div class="row">
+        <button id="t-toggle" type="button"></button>
+        <button id="t-csv" type="button" class="sec">Scarica per Excel</button>
+        <button id="t-reload" type="button" class="sec">Aggiorna</button>
+        <button id="t-out" type="button" class="sec">Esci</button>
+      </div>
+      <div class="tbl"><table id="t-table"></table></div>
+    </div>
+    <div id="t-msg" class="msg info" hidden></div>
+  </section>
+</main>
+<script>
+// ---------- configurazione ----------
+const CONFIG = {
+  api: 'https://pdf2course.samuel-cerezo.workers.dev',
+  slug: 'primi-passi-con-excel',
+  logo: 'logo-uil-fp-lucca-hd.png',
+  // Coordinate bancarie: NON pubblicare finché la UIL non le conferma. Con null si dice solo che arriveranno via mail.
+  payment: null, // es. { iban: 'IT..', holder: '...', reason: 'Corso "Primi passi con Excel e PowerPoint"' }
+};
+const $ = (id) => document.getElementById(id);
+const base = `${CONFIG.api}/api/courses/${CONFIG.slug}`;
+const TKEY = 'pdf2course:teacher-session'; // stessa chiave dell'aula virtuale
+const show = (id, on = true) => { $(id).hidden = !on; };
+const logo = $('logo'); logo.src = `${base}/assets/${CONFIG.logo}`; logo.onload = () => { logo.hidden = false; };
+
+// ---------- modulo pubblico ----------
+async function init() {
+  try {
+    const res = await fetch(`${base}/enrollment`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    const { open } = await res.json();
+    show(open ? 'form' : 'closed');
+  } catch { show('unavailable'); }
+}
+const ERR = { invalid_name: 'Scrivi cognome e nome.', invalid_administration: 'Indica l’amministrazione.', invalid_site: 'Indica la sede.', invalid_phone: 'Controlla il numero di cellulare.', invalid_email: 'Controlla l’indirizzo mail.', invalid_uilMember: 'Indica se sei iscritto alla UIL.', consent_required: 'Per iscriverti serve il consenso al trattamento dei dati.', too_many_requests: 'Troppi invii. Riprova più tardi.', enrollment_closed: 'Le iscrizioni sono chiuse.' };
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('error'); err.hidden = true;
+  const uil = document.querySelector('input[name=uil]:checked')?.value ?? null;
+  const body = { name: $('name').value, administration: $('administration').value, site: $('site').value, phone: $('phone').value, email: $('email').value, uilMember: uil, consent: $('consent').checked, website: $('website').value };
+  $('send').disabled = true;
+  try {
+    const res = await fetch(`${base}/enrollments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) { err.textContent = ERR[json.error] ?? 'Non è stato possibile inviare la scheda. Riprova.'; err.hidden = false; return; }
+    $('pay').textContent = uil === 'no'
+      ? (CONFIG.payment ? `Quota: 120 euro IVA compresa. Bonifico a ${CONFIG.payment.holder}, IBAN ${CONFIG.payment.iban}, causale: ${CONFIG.payment.reason}. Invia la ricevuta a uilfpluccaformazione@gmail.com.` : 'Quota: 120 euro IVA compresa. Le coordinate per il pagamento ti saranno comunicate via mail.')
+      : 'Per gli iscritti UIL il corso è gratuito.';
+    show('form', false); show('done');
+  } catch { err.textContent = 'Connessione non riuscita. Riprova.'; err.hidden = false; }
+  finally { $('send').disabled = false; }
+});
+
+// ---------- area docente (solo con #docente) ----------
+const readSession = () => { try { const s = JSON.parse(sessionStorage.getItem(TKEY)); return s?.token && new Date(s.expiresAt) > new Date() ? s : null; } catch { return null; } };
+const auth = () => ({ Authorization: `Bearer ${readSession()?.token}` });
+const tmsg = (text) => { $('t-msg').textContent = text; show('t-msg', Boolean(text)); };
+const cell = (tag, text) => { const c = document.createElement(tag); c.textContent = text; return c; };
+async function tLoad() {
+  if (!readSession()) { show('t-login'); show('t-panel', false); return; }
+  show('t-login', false); show('t-panel');
+  const res = await fetch(`${base}/enrollments`, { headers: auth(), cache: 'no-store' });
+  if (res.status === 401) { sessionStorage.removeItem(TKEY); return tLoad(); }
+  const d = await res.json();
+  $('t-state').textContent = `Iscrizioni ${d.open ? 'APERTE' : 'CHIUSE'} · ${d.count} iscritti`;
+  $('t-toggle').textContent = d.open ? 'Chiudi le iscrizioni' : 'Apri le iscrizioni'; $('t-toggle').dataset.open = String(!d.open);
+  const table = $('t-table'); table.replaceChildren();
+  const head = document.createElement('tr'); ['Nome', 'Amministrazione', 'Sede', 'Cellulare', 'Mail', 'UIL', ''].forEach((h) => head.append(cell('th', h))); table.append(head);
+  for (const it of d.items) {
+    const tr = document.createElement('tr');
+    [it.name, it.administration, it.site, it.phone, it.email, it.uilMember ? 'SÌ' : 'NO'].forEach((v) => tr.append(cell('td', v)));
+    const td = document.createElement('td'); const b = cell('button', 'Elimina'); b.className = 'sec'; b.type = 'button';
+    b.onclick = async () => { if (!confirm(`Eliminare l’iscrizione di ${it.name}?`)) return; await fetch(`${base}/enrollments/${it.id}`, { method: 'DELETE', headers: auth() }); tLoad(); };
+    td.append(b); tr.append(td); table.append(tr);
+  }
+}
+$('t-enter').onclick = async () => {
+  tmsg('');
+  const res = await fetch(`${CONFIG.api}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('t-code').value }) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return tmsg(res.status === 429 ? 'Troppi tentativi. Riprova tra 15 minuti.' : 'Codice non corretto.');
+  sessionStorage.setItem(TKEY, JSON.stringify(json)); $('t-code').value = ''; tLoad();
+};
+$('t-toggle').onclick = async () => {
+  await fetch(`${base}/enrollments`, { method: 'PATCH', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ open: $('t-toggle').dataset.open === 'true' }) });
+  tLoad(); init();
+};
+$('t-csv').onclick = async () => {
+  const res = await fetch(`${base}/enrollments?format=csv`, { headers: auth() });
+  if (!res.ok) return tmsg('Non è stato possibile scaricare il file.');
+  const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `iscrizioni-${CONFIG.slug}.csv`; a.click(); URL.revokeObjectURL(url);
+};
+$('t-reload').onclick = tLoad;
+$('t-out').onclick = () => { sessionStorage.removeItem(TKEY); tLoad(); };
+if (location.hash === '#docente') { show('teacher'); tLoad(); }
+
+init();
+</script>
+</body>
+</html>
