@@ -268,7 +268,7 @@ const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-6;
 const fx = (s, r) => isFormula(s.cells[r]);
 export const EXERCISES = [
   {
-    id: 'forniture', lesson: 2, title: 'Il totale delle forniture', file: 'Forniture_ufficio.xlsx',
+    id: 'forniture', lesson: 1, title: 'Il totale delle forniture', file: 'Forniture_ufficio.xlsx',
     intro: 'Calcola il valore di ogni articolo e il totale. Cambia un numero e guarda come si aggiorna tutto.',
     cols: 4, rows: 6, fmt: { C: 'eur', D: 'eur' }, fillTo: 5,
     cells: { A1: 'Articolo', B1: 'Quantità', C1: 'Prezzo', D1: 'Valore', A2: 'Guanti', B2: '120', C2: '0,08', A3: 'Siringhe', B3: '200', C3: '0,11', A4: 'Garze', B4: '85', C4: '0,15', A5: 'Cerotti', B5: '60', C5: '0,20', A6: 'Totale' },
@@ -292,7 +292,7 @@ export const EXERCISES = [
     success: 'Prova a cambiare G1 in 10%: tutte le righe si aggiornano insieme.',
   },
   {
-    id: 'ordina', lesson: 3, title: 'Ordinare e filtrare un elenco', file: 'Inventario.xlsx',
+    id: 'ordina', lesson: 2, title: 'Ordinare e filtrare un elenco', file: 'Inventario.xlsx',
     intro: 'Metti in ordine un piccolo elenco e mostra solo le righe che ti servono.',
     cols: 4, rows: 9, fmt: { C: 'eur' }, area: { top: 2, bottom: 9, right: 4 },
     cells: { A1: 'Ufficio', B1: 'Bene', C1: 'Valore', D1: 'Stato', A2: 'Economato', B2: 'Scrivania', C2: '250', D2: 'In uso', A3: 'Personale', B3: 'Armadio', C3: '180', D3: 'In uso', A4: 'Acquisti', B4: 'Stampante', C4: '420', D4: 'Da riparare', A5: 'Economato', B5: 'Monitor', C5: '160', D5: 'In uso', A6: 'Acquisti', B6: 'Scanner', C6: '310', D6: 'In uso', A7: 'Personale', B7: 'Sedia', C7: '90', D7: 'Da riparare', A8: 'Economato', B8: 'Proiettore', C8: '540', D8: 'In uso', A9: 'Acquisti', B9: 'Telefono', C9: '75', D9: 'In uso' },
@@ -304,7 +304,7 @@ export const EXERCISES = [
     success: 'Ordinare e filtrare non cancella nulla: i dati restano tutti nel foglio.',
   },
   {
-    id: 'se', lesson: 4, title: 'La funzione SE', file: 'Procedure.xlsx',
+    id: 'se', lesson: 3, title: 'La funzione SE', file: 'Procedure.xlsx',
     intro: 'Fai decidere al foglio: sopra 1.000 € serve una gara, altrimenti è sotto soglia.',
     cols: 6, rows: 7, fmt: { B: 'eur' }, fillTo: 7,
     cells: { A1: 'Fornitore', B1: 'Importo', C1: 'Procedura', E1: 'Gare', A2: 'Rossi srl', B2: '800', A3: 'Verdi spa', B3: '1500', A4: 'Bianchi', B4: '450', A5: 'Neri sas', B5: '2300', A6: 'Gialli', B6: '990', A7: 'Azzurri', B7: '1000' },
@@ -316,7 +316,7 @@ export const EXERCISES = [
     success: '1.000 € esatti non superano la soglia: «>» significa «maggiore di», senza uguale.',
   },
   {
-    id: 'somma-se', lesson: 4, title: 'Il totale per fornitore', file: 'Ordini.xlsx',
+    id: 'somma-se', lesson: 3, title: 'Il totale per fornitore', file: 'Ordini.xlsx',
     intro: 'Somma solo gli importi di un fornitore, senza filtrare e senza fare i conti a mano.',
     cols: 5, rows: 7, fmt: { B: 'eur', E: 'eur' }, fillTo: 4,
     cells: { A1: 'Fornitore', B1: 'Importo', D1: 'Fornitore', E1: 'Totale', A2: 'Rossi srl', B2: '1200', A3: 'Verdi spa', B3: '450', A4: 'Rossi srl', B4: '300', A5: 'Bianchi', B5: '800', A6: 'Verdi spa', B6: '150', A7: 'Rossi srl', B7: '90', D2: 'Rossi srl', D3: 'Verdi spa', D4: 'Bianchi' },
@@ -327,7 +327,7 @@ export const EXERCISES = [
     success: 'I $ bloccano gli intervalli. Senza $, copiando la formula gli intervalli scivolerebbero in basso e i totali sarebbero sbagliati.',
   },
   {
-    id: 'grafico', lesson: 5, title: 'Il primo grafico', file: 'Presenze.xlsx',
+    id: 'grafico', lesson: 4, title: 'Il primo grafico', file: 'Presenze.xlsx',
     intro: 'Trasforma una piccola tabella in un grafico: si capisce meglio a colpo d’occhio.',
     cols: 4, rows: 6,
     cells: { A1: 'Servizio', B1: 'Ore', A2: 'Acquisti', B2: '120', A3: 'Economato', B3: '95', A4: 'Personale', B4: '140', A5: 'Protocollo', B5: '80' },
