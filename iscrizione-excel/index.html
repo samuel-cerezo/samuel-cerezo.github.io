@@ -4,102 +4,106 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Iscrizione · Primi passi con Excel e PowerPoint · UIL FP Lucca</title>
+<title>UIL FPL di Lucca · Iscrizione corso Excel e PowerPoint</title>
 <!--
-  Pagina autonoma (un solo file): funziona sia su samuel-cerezo.github.io sia caricata su
-  uilfpldilucca.altervista.org. Invia i dati al Worker di pdf2course (CONFIG.api); il Worker deve avere
-  l'origine di questa pagina in ALLOWED_ORIGINS. Nessun dato degli iscritti sta in questo file.
+  Pagina autonoma (un solo file): funziona sia su samuel-cerezo.github.io sia caricata come index.html su
+  corsiuilfplucca.altervista.org. Impaginazione ispirata a uilfpldilucca.altervista.org/iscrizione.php.
+  Invia i dati al Worker di pdf2course (CONFIG.api), che deve avere l'origine della pagina in ALLOWED_ORIGINS.
+  Nessun dato degli iscritti sta in questo file.
 -->
 <style>
 @font-face{font-family:"Source Sans 3";src:url("https://samuel-cerezo.github.io/courses/_engine/fonts/source-sans-3.woff2") format("woff2");font-weight:200 900;font-display:swap}
-:root{--green:#1e6b46;--navy:#142c68;--bg:#f3f7f4;--border:#d9e2dc;--ko:#a12a1a;--ok:#1e6b46;font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif}
+:root{--head:#273c52;--bar:#3b3b3b;--orange:#e8741b;--navy:#273c52;--border:#e3e6ea;--ko:#a12a1a;font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:#1d2b3a;line-height:1.55;font-size:18px}
-header{background:var(--navy);color:#fff;padding:1rem 1.25rem;display:flex;align-items:center;gap:1rem}
-header img{height:56px;background:#fff;border-radius:8px;padding:4px}
-header b{font-size:1.2rem}
-main{max-width:680px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
-h1{font-size:1.6rem;line-height:1.25;margin:.2rem 0 .3rem;color:var(--navy)}
-.lead{margin:0 0 1.2rem;color:#4a5a6a}
-.card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:1.25rem;margin-bottom:1.2rem}
-label{display:block;font-weight:600;margin:.9rem 0 .25rem}
-input[type=text],input[type=tel],input[type=email]{width:100%;font:inherit;padding:.7rem .8rem;border:1.5px solid #b8c6bd;border-radius:10px;background:#fff}
-input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #bd5837;outline-offset:2px}
-fieldset{border:0;padding:0;margin:.9rem 0 0}
-legend{font-weight:600;padding:0;margin-bottom:.25rem}
-.radio,.check{display:flex;gap:.6rem;align-items:flex-start;font-weight:400;margin:.35rem 0}
-.radio input,.check input{width:1.3rem;height:1.3rem;margin-top:.2rem;flex:none}
-button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:.85rem 1.4rem;background:var(--green);color:#fff;cursor:pointer;min-height:48px}
-button.sec{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+body{margin:0;background:#f1f4f6;color:#2b2b2b;line-height:1.55;font-size:18px}
+.wrap{max-width:1000px;margin:20px auto 40px;background:#fff;box-shadow:0 0 14px #0002;border-radius:10px 10px 0 0;overflow:hidden}
+header{background:var(--head);border-top:3px solid var(--orange);padding:52px 52px 54px;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header img{height:58px;background:#fff;border-radius:4px;padding:3px}
+header a{margin-left:auto;color:#9aa6b3;text-decoration:none;font-size:.95rem;letter-spacing:.04em}
+.title{background:var(--bar);color:#fff;text-align:center;padding:1.1rem 1.2rem;font-size:1.3rem;margin-right:60px}
+.content{padding:50px 90px 60px}
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 10px #0001;padding:1.2rem 1.4rem 1.6rem;margin-bottom:1.4rem}
+h2{font-size:1.25rem;font-weight:500;margin:.4rem 0 1.2rem 10px}
+input[type=text],input[type=tel],input[type=email]{display:block;width:100%;max-width:350px;font:inherit;font-size:.95rem;padding:.3rem .4rem;border:1px solid #888;border-radius:2px;background:#fff;margin:0 0 1.35rem 0}
+input::placeholder{color:#767676}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.uil{margin:.2rem 0 1rem 10px;font-size:1rem}.uil label{margin:0 .4rem 0 .2rem;font-weight:400;display:inline-flex;gap:.25rem;align-items:center}
+hr{border:0;border-top:1px solid var(--border);margin:1rem 10px}
+.text{margin:1.3rem 10px 0;line-height:1.55}
+.send{text-align:center;margin-top:1.4rem}
+button{font:inherit;font-size:1rem;border:0;border-radius:6px;padding:.8rem 1.6rem;background:var(--navy);color:#fff;cursor:pointer;min-height:46px}
+button.sec{background:#fff;color:var(--navy);border:1.5px solid var(--navy);padding:.5rem 1rem;min-height:40px}
 button:disabled{opacity:.6;cursor:wait}
-.msg{padding:.8rem 1rem;border-radius:12px;margin:1rem 0 0}
+.msg{padding:.8rem 1rem;border-radius:8px;margin:1rem 10px 0}
 .msg.ok{background:#e4f2e9;color:#14502f}.msg.ko{background:#fbe9e6;color:var(--ko)}.msg.info{background:#eaf0fb;color:var(--navy)}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.draft{border:2px dashed #bd5837;background:#fff8f3;border-radius:12px;padding:.8rem 1rem;font-size:.95rem}
-.draft strong.tag{color:#bd5837}
-details{margin-top:.6rem}summary{cursor:pointer;font-weight:600}
+.draft{margin:1.2rem 10px 0;border:2px dashed var(--orange);background:#fff8f3;border-radius:8px;padding:.8rem 1rem;font-size:.92rem}
+.draft .tag{color:#b4540b;font-weight:700}
+details{margin-top:.5rem}summary{cursor:pointer;font-weight:600}
 .small{font-size:.9rem;color:#4a5a6a}
+.check{display:flex;gap:.6rem;align-items:flex-start;margin:1rem 10px 0;font-size:.95rem}.check input{width:1.2rem;height:1.2rem;margin-top:.25rem;flex:none}
 table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1px solid var(--border);padding:.35rem .4rem;text-align:left;vertical-align:top}
-.tbl{overflow-x:auto}
-.row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.8rem}
+.tbl{overflow-x:auto}.row{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 10px 0}
+footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.8rem;font-style:italic;padding:1.3rem 1.6rem;margin:0 40px 0 0}
 [hidden]{display:none!important}
+@media(max-width:700px){header{padding:28px 20px}.content{padding:24px 12px 36px}.title{margin-right:0;font-size:1.1rem}footer{margin:0}}
 </style>
 </head>
 <body>
-<header><img id="logo" alt="UIL FP Lucca" hidden><b>UIL FP Lucca · Formazione</b></header>
-<main>
-  <h1>Iscrizione al corso “Primi passi con Excel e PowerPoint”</h1>
-  <p class="lead">Online su Zoom · 6 incontri da 2 ore · ogni mercoledì dalle 18 alle 20, da mercoledì 10 marzo 2027.</p>
+<div class="wrap">
+<header><img id="logo" alt="UIL FP Lucca" hidden><a href=".">HOME</a></header>
+<div class="title">Iscrizione corso "Primi passi con Excel e PowerPoint"</div>
+<div class="content">
 
-  <div id="closed" class="card" hidden><strong>Le iscrizioni non sono ancora aperte.</strong><br>Riprova più tardi oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</div>
-  <div id="unavailable" class="card" hidden><strong>Il modulo non è raggiungibile in questo momento.</strong><br>Riprova tra poco oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</div>
+  <div id="closed" class="card" hidden><h2>Le iscrizioni non sono ancora aperte</h2><p class="text">Il corso si svolgerà online su Zoom, ogni mercoledì dalle 18 alle 20, da mercoledì 10 marzo 2027. Riprova più tardi oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</p></div>
+  <div id="unavailable" class="card" hidden><h2>Il modulo non è raggiungibile in questo momento</h2><p class="text">Riprova tra poco oppure scrivi a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>.</p></div>
   <div id="done" class="card" hidden>
     <div class="msg ok"><strong>Iscrizione inviata. Grazie!</strong><br>Ti contatteremo nel più breve tempo possibile.</div>
-    <p id="pay" class="small"></p>
+    <p id="pay" class="text"></p>
   </div>
 
   <form id="form" class="card" novalidate hidden>
-    <h2 style="margin:0;font-size:1.2rem">Completa questa scheda con i tuoi dati</h2>
-    <label for="name">Cognome e nome</label>
-    <input id="name" type="text" autocomplete="name" maxlength="80" required>
-    <label for="administration">Di quale amministrazione sei dipendente</label>
-    <input id="administration" type="text" maxlength="120" required>
-    <label for="site">Sede</label>
-    <input id="site" type="text" maxlength="120" required>
-    <label for="phone">Cellulare</label>
-    <input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" required>
-    <label for="email">Mail (necessaria per accedere al corso)</label>
-    <input id="email" type="email" autocomplete="email" maxlength="254" required>
-    <fieldset>
-      <legend>Sei iscritto alla UIL?</legend>
-      <label class="radio"><input type="radio" name="uil" value="yes"> SÌ</label>
-      <label class="radio"><input type="radio" name="uil" value="no"> NO</label>
-    </fieldset>
-    <p class="small">Iscritti UIL: gratuito. Non iscritti: 120 euro IVA compresa.</p>
+    <h2>Completa questa scheda con i tuoi dati</h2>
+    <input id="name" type="text" placeholder="Cognome e nome" aria-label="Cognome e nome" autocomplete="name" maxlength="80" required>
+    <input id="administration" type="text" placeholder="Di quale amministrazione sei dipendente" aria-label="Di quale amministrazione sei dipendente" maxlength="120" required>
+    <input id="site" type="text" placeholder="Sede di lavoro" aria-label="Sede di lavoro" maxlength="120" required>
+    <input id="phone" type="tel" placeholder="Cellulare" aria-label="Cellulare" autocomplete="tel" inputmode="tel" maxlength="25" required>
+    <input id="email" type="email" placeholder="Indirizzo mail" aria-label="Indirizzo mail (necessario per accedere al corso)" autocomplete="email" maxlength="254" required>
+    <div class="uil" role="radiogroup" aria-label="Sei iscritto Uil?">Sei iscritto Uil ?
+      <label><input type="radio" name="uil" value="yes"> SI</label>
+      <label><input type="radio" name="uil" value="no"> NO</label>
+    </div>
+    <hr>
+    <div class="text">
+      Iscritti alla Uil: Gratuito, inviare la scheda di partecipazione<br>
+      Non iscritti : 120 euro iva compresa<br>
+      Per i non iscritti, le coordinate per il bonifico e i dati utili alla fatturazione ti saranno comunicati via mail dopo l'invio della scheda.<br>
+      L'indirizzo mail è necessario per poter accedere al corso.<br>
+      Per informazioni: <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>
+    </div>
 
     <div class="hp" aria-hidden="true"><label>Non compilare questo campo<input id="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 
-    <div class="draft" style="margin-top:1rem">
-      <strong class="tag">BOZZA · da confermare con la UIL prima della pubblicazione.</strong>
+    <div class="draft">
+      <span class="tag">BOZZA · da confermare con la UIL prima della pubblicazione.</span>
       <details open><summary>Informativa sulla privacy</summary>
         <p class="small">Titolare del trattamento: <strong>[DA CONFERMARE CON UIL: denominazione e contatti]</strong>. Finalità: gestire l’iscrizione e l’organizzazione del corso. Dati trattati: cognome e nome, amministrazione, sede, cellulare, mail e, se indichi di essere iscritto, la tua appartenenza alla UIL (dato che rivela l’adesione a un sindacato: categoria particolare di dati, art. 9 GDPR). Base giuridica: tuo consenso esplicito. Conservazione: <strong>[DA CONFERMARE: 180 giorni dall’invio]</strong>, poi cancellazione automatica; puoi chiedere la cancellazione prima scrivendo a <strong>[DA CONFERMARE: contatto]</strong>. I dati sono visibili solo ai docenti/organizzatori del corso e non sono pubblicati. Hai diritto di accesso, rettifica, cancellazione, limitazione e opposizione, e di proporre reclamo al Garante Privacy. Non è obbligatorio indicare se sei iscritto, ma senza questa informazione non possiamo applicare la quota gratuita.</p>
       </details>
     </div>
-    <label class="check" style="margin-top:.8rem"><input id="consent" type="checkbox"> <span>Ho letto l’informativa e acconsento al trattamento dei miei dati, compresa l’indicazione di iscrizione alla UIL, per gestire l’iscrizione al corso.</span></label>
+    <label class="check"><input id="consent" type="checkbox"> <span>Ho letto l’informativa e acconsento al trattamento dei miei dati, compresa l’indicazione di iscrizione alla UIL, per gestire l’iscrizione al corso.</span></label>
 
     <div id="error" class="msg ko" role="alert" hidden></div>
-    <div class="row"><button id="send" type="submit">Conferma scheda per iscrizione</button></div>
+    <div class="send"><button id="send" type="submit">Conferma scheda per iscrizione</button></div>
   </form>
 
   <section id="teacher" class="card" hidden>
-    <h2 style="margin:0 0 .4rem;font-size:1.2rem">Area docente</h2>
+    <h2>Area docente</h2>
     <div id="t-login">
-      <label for="t-code">Codice di Google Authenticator (6 cifre)</label>
-      <input id="t-code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code">
+      <input id="t-code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="Codice di Google Authenticator (6 cifre)" aria-label="Codice di Google Authenticator">
       <div class="row"><button id="t-enter" type="button">Entra</button></div>
     </div>
     <div id="t-panel" hidden>
-      <p id="t-state"></p>
+      <p id="t-state" class="text"></p>
       <div class="row">
         <button id="t-toggle" type="button"></button>
         <button id="t-csv" type="button" class="sec">Scarica per Excel</button>
@@ -110,7 +114,9 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1p
     </div>
     <div id="t-msg" class="msg info" hidden></div>
   </section>
-</main>
+</div>
+<footer>© 2026 - UIL FP Lucca</footer>
+</div>
 <script>
 // ---------- configurazione ----------
 const CONFIG = {
