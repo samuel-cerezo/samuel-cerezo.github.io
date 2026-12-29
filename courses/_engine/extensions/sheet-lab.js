@@ -6,7 +6,7 @@
 // ---------- referencias ----------
 export const colName = (n) => String.fromCharCode(64 + n); // 1 → A
 export const colNum = (s) => s.charCodeAt(0) - 64;
-const REF = /^(\$?)([A-L])(\$?)(\d{1,3})$/;
+const REF = /^(\$?)([A-Z])(\$?)(\d{1,3})$/;
 export function parseRef(ref) {
   const m = REF.exec(ref);
   return m ? { c: colNum(m[2]), r: Number(m[4]), ac: m[1] === '$', ar: m[3] === '$' } : null;
@@ -30,8 +30,9 @@ function tokenize(src) {
       out.push({ t: 'str', v: s }); i = j + 1; continue;
     }
     if ((m = /^\d+(?:[.,]\d+)?|^[.,]\d+/.exec(src.slice(i)))) { out.push({ t: 'num', v: Number(m[0].replace(',', '.')) }); i += m[0].length; continue; }
+    if ((m = /^(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\d_.]*))!(\$?[A-Za-z]{1,2}\$?\d{1,3})(?![A-Za-z0-9(])/u.exec(src.slice(i)))) { out.push({ t: 'ref', v: m[3].toUpperCase(), s: m[1] ? m[1].replace(/''/g, "'") : m[2] }); i += m[0].length; continue; }
     if ((m = /^\$?[A-Za-z]{1,2}\$?\d{1,3}(?![A-Za-z0-9(])/.exec(src.slice(i)))) { out.push({ t: 'ref', v: m[0].toUpperCase() }); i += m[0].length; continue; }
-    if ((m = /^[A-Za-z][A-Za-z0-9.]*(?=\()/.exec(src.slice(i)))) { out.push({ t: 'fn', v: m[0].toUpperCase() }); i += m[0].length; continue; }
+    if ((m = /^[A-Za-z][A-Za-z0-9.ÙùÀàÈè]*(?=\()/.exec(src.slice(i)))) { out.push({ t: 'fn', v: m[0].toUpperCase() }); i += m[0].length; continue; }
     if ((m = /^(?:<>|>=|<=|[-+*/^&=<>():;%])/.exec(src.slice(i)))) { out.push({ t: 'op', v: m[0] }); i += m[0].length; continue; }
     if ((m = /^(VERO|FALSO)(?![A-Za-z0-9.(])/i.exec(src.slice(i)))) { out.push({ t: 'bool', v: m[1].toUpperCase() === 'VERO' }); i += m[0].length; continue; }
     throw E.name;
@@ -52,8 +53,8 @@ function parse(src) {
     if (t.t === 'num') return { k: 'lit', v: t.v };
     if (t.t === 'str' || t.t === 'bool') return { k: 'lit', v: t.v };
     if (t.t === 'ref') {
-      if (isOp(':')) { p++; const b = toks[p++]; if (!b || b.t !== 'ref') throw E.ref; return { k: 'range', a: t.v, b: b.v }; }
-      return { k: 'ref', v: t.v };
+      if (isOp(':')) { p++; const b = toks[p++]; if (!b || b.t !== 'ref') throw E.ref; return { k: 'range', a: t.v, b: b.v, s: t.s }; }
+      return { k: 'ref', v: t.v, s: t.s };
     }
     if (t.t === 'fn') {
       p++; // «(»
@@ -77,11 +78,11 @@ function parse(src) {
 }
 
 // ---------- valores ----------
-const NUM = /^\s*[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*(%?)\s*$/;
+const NUM = /^\s*[-+]?(?:€ ?)?[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*(?:€|(%?))\s*$/;
 export function parseNumber(text) {
   const m = NUM.exec(text);
   if (!m) return null;
-  const n = Number(text.replace('%', '').replace(/\./g, '').replace(',', '.'));
+  const n = Number(text.replace(/[%€\s]/g, '').replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) ? (m[1] ? n / 100 : n) : null;
 }
 export const isFormula = (raw) => typeof raw === 'string' && raw.startsWith('=') && raw.length > 1;
@@ -105,23 +106,60 @@ function matcher(crit) {
     if (n !== null) return typeof v === 'number' ? test(v - n) : op === '<>';
     if (op !== '=' && op !== '<>') return false;
     const a = String(v).toLowerCase(), b = want.toLowerCase();
+    if (/[*?]/.test(b)) return test(new RegExp(`^${b.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`).test(a) ? 0 : 1);
     return test(a === b ? 0 : 1);
   };
 }
 
-/** Valor calculado de una celda: número, texto, booleano o Err. */
+// Fechas: número de serie como Excel (1 = 01/01/1900).
+export function dateSerial(d, m, y) { const t = Date.UTC(y, m - 1, d), x = new Date(t); return x.getUTCDate() === d && x.getUTCMonth() === m - 1 ? Math.round(t / 864e5) + 25569 : null; }
+export function serialDate(n) { const x = new Date((Math.floor(n) - 25569) * 864e5); return { d: x.getUTCDate(), m: x.getUTCMonth() + 1, y: x.getUTCFullYear(), w: (x.getUTCDay() + 6) % 7 }; }
+const DATE_RAW = /^\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\s*$/;
+/** «12/03/2027» → número de serie; null si no es una fecha válida (con puntos no lo es, como en Excel). */
+export function parseDate(text) {
+  const m = DATE_RAW.exec(text); if (!m) return null;
+  const y = m[3].length === 2 ? Number(m[3]) + (Number(m[3]) < 30 ? 2000 : 1900) : Number(m[3]);
+  return y >= 1900 ? dateSerial(Number(m[1]), Number(m[2]), y) : null;
+}
+export const dateText = (n) => { const x = serialDate(n), p = (v) => String(v).padStart(2, '0'); return `${p(x.d)}/${p(x.m)}/${x.y}`; };
+export const today = () => { const d = new Date(); return dateSerial(d.getDate(), d.getMonth() + 1, d.getFullYear()); };
+
+// Libro al que pertenece cada hoja (para fórmulas entre hojas) y caché de cálculo durante un dibujado.
+const BOOK = new WeakMap();
+export function linkBook(book) { for (const s of book.sheets) BOOK.set(s, book); return book; }
+let memo = null;
+export function withMemo(fn) { if (memo) return fn(); memo = new Map(); try { return fn(); } finally { memo = null; } }
+const asText = (v) => (typeof v === 'number' ? String(Math.round(v * 1e10) / 1e10).replace('.', ',') : typeof v === 'boolean' ? (v ? 'VERO' : 'FALSO') : String(v));
+
+/** ¿La fórmula está bien escrita? (paréntesis, comillas, separadores) */
+export function syntaxOk(raw) { try { parse(raw.slice(1)); return true; } catch (e) { return e === E.name && !/[^\p{L}\d\s.,;:()+\-*/^&=<>%"'!$_#?]/u.test(raw); } }
+
+/** Valor calculado de una celda: número, texto, booleano o Err. `stack` lleva las celdas en curso (detecta ciclos). */
 export function valueOf(sheet, ref, stack = []) {
   const raw = sheet.cells[ref];
   if (raw === undefined || raw === '') return '';
-  if (!isFormula(raw)) return parseNumber(raw) ?? raw;
-  if (stack.includes(ref)) return E.ref;
+  if (!isFormula(raw)) return raw.startsWith("'") ? raw.slice(1) : sheet.styles?.[ref]?.fmt === 'txt' ? raw : parseNumber(raw) ?? parseDate(raw) ?? (/^(vero|falso)$/i.test(raw) ? raw.toLowerCase() === 'vero' : raw);
+  if (stack.some((x) => x.s === sheet && x.ref === ref)) return E.ref;
+  const cache = memo && (memo.get(sheet) ?? memo.set(sheet, new Map()).get(sheet));
+  if (cache?.has(ref)) return cache.get(ref);
+  const v = compute(sheet, raw, [...stack, { s: sheet, ref }]);
+  if (cache && !stack.length) cache.set(ref, v);
+  return v;
+}
+function compute(sheet, raw, stack) {
   let tree;
   try { tree = parse(raw.slice(1)); } catch (e) { return e instanceof Err ? e : E.value; }
-  const args = (list) => list.flatMap((a) => (a.k === 'range' ? rangeCells(a.a, a.b).map((c) => ({ v: valueOf(sheet, c, [...stack, ref]), cell: true })) : [{ v: ev(a), cell: false }]));
+  const target = (n) => { if (!n.s) return sheet; const s = BOOK.get(sheet)?.sheets.find((x) => String(x.name).toLowerCase() === n.s.toLowerCase()); if (!s) throw E.ref; return s; };
+  const get = (s, ref) => valueOf(s, ref, stack);
+  // Celdas de un rango (o referencia suelta) como lista de valores; lanza un Err si no es un rango.
+  const cellsOf = (n) => { if (n?.k !== 'range' && n?.k !== 'ref') throw E.value; const s = target(n); return rangeCells(n.k === 'ref' ? n.v : n.a, n.k === 'ref' ? n.v : n.b).map((c) => get(s, c)); };
+  const args = (list) => list.flatMap((a) => (a.k === 'range' || a.k === 'ref' ? cellsOf(a).map((v) => ({ v, cell: true })) : [{ v: ev(a), cell: false }]));
+  const need = (n) => { const v = num(n === undefined ? '' : ev(n)); if (v instanceof Err) throw v; return v; };
+  const plain = (n) => { const v = n === undefined ? '' : ev(n); if (v instanceof Err) throw v; return v; };
   const ev = (n) => {
     switch (n.k) {
       case 'lit': return n.v;
-      case 'ref': { if (!parseRef(n.v)) return E.ref; const v = valueOf(sheet, n.v.replace(/\$/g, ''), [...stack, ref]); return v; }
+      case 'ref': return parseRef(n.v) ? get(target(n), n.v.replace(/\$/g, '')) : E.ref;
       case 'range': return E.value;
       case 'neg': { const v = num(ev(n.e)); return v instanceof Err ? v : v * n.s; }
       case 'pct': { const v = num(ev(n.e)); return v instanceof Err ? v : v / 100; }
@@ -129,9 +167,11 @@ export function valueOf(sheet, ref, stack = []) {
         const a = ev(n.l), b = ev(n.r);
         if (a instanceof Err) return a;
         if (b instanceof Err) return b;
-        if (n.op === '&') return `${a}${b}`.replace(/\./g, ',');
+        if (n.op === '&') return asText(a) + asText(b);
         if (['=', '<>', '<', '>', '<=', '>='].includes(n.op)) {
-          const x = typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() : a === '' ? 0 : a, y = typeof a === 'string' && typeof b === 'string' ? b.toLowerCase() : b === '' ? 0 : b;
+          const both = typeof a === 'string' && typeof b === 'string', rank = (v) => (typeof v === 'number' ? 0 : typeof v === 'string' ? 1 : 2);
+          let x = both ? a.toLowerCase() : a === '' ? (typeof b === 'boolean' ? false : 0) : a, y = both ? b.toLowerCase() : b === '' ? (typeof a === 'boolean' ? false : 0) : b;
+          if (typeof x !== typeof y) { if (n.op === '=') return false; if (n.op === '<>') return true; x = rank(x); y = rank(y); }
           return { '=': x === y, '<>': x !== y, '<': x < y, '>': x > y, '<=': x <= y, '>=': x >= y }[n.op];
         }
         const x = num(a), y = num(b);
@@ -144,83 +184,119 @@ export function valueOf(sheet, ref, stack = []) {
     }
     return E.value;
   };
-  const numbers = (list) => { const all = args(list); const err = all.find((a) => a.v instanceof Err); if (err) return err.v; return all.filter((a) => typeof a.v === 'number' || (!a.cell && num(a.v) === a.v)).map((a) => Number(a.v)); };
+  const numbers = (list) => { const all = args(list), err = all.find((a) => a.v instanceof Err); if (err) throw err.v; const out = []; for (const a of all) { if (typeof a.v === 'number') out.push(a.v); else if (!a.cell) { const v = num(a.v); if (v instanceof Err) throw v; out.push(v); } } return out; };
+  const round = (x, d, f = Math.round) => { const k = 10 ** Math.trunc(d); return (Math.sign(x) * f(Number((Math.abs(x) * k).toPrecision(14)))) / k; };
+  const multi = (pairs) => { if (!pairs.length || pairs.length % 2) throw E.value; const tests = []; for (let i = 0; i < pairs.length; i += 2) tests.push([cellsOf(pairs[i]), matcher(plain(pairs[i + 1]))]); return (i) => tests.every(([vals, ok]) => ok(vals[i])); };
+  const same = (p, q) => (typeof p === 'string' && typeof q === 'string' ? p.toLowerCase() === q.toLowerCase() : p === q);
   const call = (n) => {
-    const a = n.args;
+    const a = n.args, nargs = (lo, hi) => { if (a.length < lo || a.length > hi) throw E.value; };
     switch (n.name) {
-      case 'SOMMA': { const v = numbers(a); return v instanceof Err ? v : v.reduce((s, x) => s + x, 0); }
-      case 'MEDIA': { const v = numbers(a); return v instanceof Err ? v : v.length ? v.reduce((s, x) => s + x, 0) / v.length : E.div; }
-      case 'MIN': { const v = numbers(a); return v instanceof Err ? v : v.length ? Math.min(...v) : 0; }
-      case 'MAX': { const v = numbers(a); return v instanceof Err ? v : v.length ? Math.max(...v) : 0; }
-      case 'CONTA.NUMERI': { const v = args(a); return v.filter((x) => typeof x.v === 'number').length; }
-      case 'CONTA.VALORI': { const v = args(a); return v.filter((x) => x.v !== '').length; }
-      case 'ARROTONDA': {
-        if (a.length !== 2) return E.value;
-        const x = num(ev(a[0])), d = num(ev(a[1]));
-        if (x instanceof Err) return x;
-        if (d instanceof Err) return d;
-        const k = 10 ** d; return Math.round((x + Number.EPSILON) * k) / k;
-      }
+      case 'SOMMA': return numbers(a).reduce((s, x) => s + x, 0);
+      case 'MEDIA': { const v = numbers(a); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : E.div; }
+      case 'MIN': { const v = numbers(a); return v.length ? Math.min(...v) : 0; }
+      case 'MAX': { const v = numbers(a); return v.length ? Math.max(...v) : 0; }
+      case 'PRODOTTO': return numbers(a).reduce((s, x) => s * x, 1);
+      case 'CONTA.NUMERI': return args(a).filter((x) => typeof x.v === 'number').length;
+      case 'CONTA.VALORI': return args(a).filter((x) => x.v !== '').length;
+      case 'CONTA.VUOTE': nargs(1, 1); return cellsOf(a[0]).filter((v) => v === '').length;
+      case 'ARROTONDA': nargs(2, 2); return round(need(a[0]), need(a[1]));
+      case 'ARROTONDA.PER.DIF': nargs(2, 2); return round(need(a[0]), need(a[1]), Math.floor);
+      case 'ARROTONDA.PER.ECC': nargs(2, 2); return round(need(a[0]), need(a[1]), Math.ceil);
+      case 'INT': nargs(1, 1); return Math.floor(need(a[0]));
+      case 'RESTO': { nargs(2, 2); const x = need(a[0]), y = need(a[1]); return y === 0 ? E.div : x - y * Math.floor(x / y); }
       case 'SE': {
-        if (a.length < 2 || a.length > 3) return E.value;
+        nargs(2, 3);
         const c = ev(a[0]);
         if (c instanceof Err) return c;
+        if (typeof c === 'string' && c !== '') return E.value;
         return c ? ev(a[1]) : a[2] ? ev(a[2]) : false;
       }
-      case 'SE.ERRORE': { if (a.length !== 2) return E.value; const v = ev(a[0]); return v instanceof Err ? ev(a[1]) : v; }
-      case 'CONTA.SE': {
-        if (a.length !== 2 || a[0].k !== 'range') return E.value;
-        const ok = matcher(ev(a[1])); return rangeCells(a[0].a, a[0].b).filter((c) => ok(valueOf(sheet, c, [...stack, ref]))).length;
+      case 'SE.ERRORE': { nargs(2, 2); let v; try { v = ev(a[0]); } catch (e) { v = e instanceof Err ? e : E.value; } return v instanceof Err ? ev(a[1]) : v; }
+      case 'CONTA.SE': { nargs(2, 2); const ok = matcher(plain(a[1])); return cellsOf(a[0]).filter(ok).length; }
+      case 'SOMMA.SE': case 'MEDIA.SE': {
+        nargs(2, 3);
+        const ok = matcher(plain(a[1])), crit = cellsOf(a[0]), src = a[2] ? cellsOf(a[2]) : crit;
+        const err = src.find((v, i) => v instanceof Err && ok(crit[i])); if (err) return err;
+        const hit = src.filter((v, i) => typeof v === 'number' && ok(crit[i])), tot = hit.reduce((x, y) => x + y, 0);
+        return n.name === 'SOMMA.SE' ? tot : hit.length ? tot / hit.length : E.div;
       }
-      case 'SOMMA.SE': {
-        if (a.length < 2 || a.length > 3 || a[0].k !== 'range') return E.value;
-        const ok = matcher(ev(a[1])), crit = rangeCells(a[0].a, a[0].b);
-        const sum = a[2] ? (a[2].k === 'range' ? rangeCells(a[2].a, a[2].b) : null) : crit;
-        if (!sum) return E.value;
-        return crit.reduce((s, c, i) => { const v = valueOf(sheet, sum[i], [...stack, ref]); return ok(valueOf(sheet, c, [...stack, ref])) && typeof v === 'number' ? s + v : s; }, 0);
-      }
-      case 'ASS': { const x = num(ev(a[0])); return x instanceof Err ? x : Math.abs(x); }
-      case 'RADQ': { const x = num(ev(a[0])); return x instanceof Err ? x : x < 0 ? new Err('#NUM!') : Math.sqrt(x); }
-      case 'POTENZA': { const x = num(ev(a[0])), y = num(ev(a[1])); return x instanceof Err ? x : y instanceof Err ? y : x ** y; }
-      case 'MEDIANA': { const v = numbers(a); if (v instanceof Err) return v; if (!v.length) return new Err('#NUM!'); const w = [...v].sort((x, y) => x - y), m = w.length >> 1; return w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2; }
-      case 'CONTA.VUOTE': { const v = args(a); return v.filter((x) => x.v === '').length; }
-      case 'MAIUSC': { const v = ev(a[0]); return v instanceof Err ? v : String(v).toUpperCase(); }
-      case 'MINUSC': { const v = ev(a[0]); return v instanceof Err ? v : String(v).toLowerCase(); }
-      case 'LUNGHEZZA': { const v = ev(a[0]); return v instanceof Err ? v : String(v).length; }
-      case 'SINISTRA': { const v = ev(a[0]), k = a[1] ? num(ev(a[1])) : 1; return v instanceof Err ? v : k instanceof Err ? k : String(v).slice(0, k); }
-      case 'DESTRA': { const v = ev(a[0]), k = a[1] ? num(ev(a[1])) : 1; return v instanceof Err ? v : k instanceof Err ? k : k ? String(v).slice(-k) : ''; }
-      case 'CONCATENA': case 'CONCAT': { const v = args(a); const err = v.find((x) => x.v instanceof Err); return err ? err.v : v.map((x) => (typeof x.v === 'number' ? String(x.v).replace('.', ',') : x.v)).join(''); }
-      case 'OGGI': return new Date().toLocaleDateString('it-IT');
-      case 'MEDIA.SE': {
-        if (a.length < 2 || a.length > 3 || a[0].k !== 'range') return E.value;
-        const ok = matcher(ev(a[1])), crit = rangeCells(a[0].a, a[0].b);
-        const avg = a[2] ? (a[2].k === 'range' ? rangeCells(a[2].a, a[2].b) : null) : crit;
-        if (!avg) return E.value;
-        const hit = crit.map((c, i) => (ok(valueOf(sheet, c, [...stack, ref])) ? valueOf(sheet, avg[i], [...stack, ref]) : null)).filter((x) => typeof x === 'number');
-        return hit.length ? hit.reduce((x, y) => x + y, 0) / hit.length : E.div;
+      case 'CONTA.PIÙ.SE': { const ok = multi(a); return cellsOf(a[0]).filter((_, i) => ok(i)).length; }
+      case 'SOMMA.PIÙ.SE': { const ok = multi(a.slice(1)); return cellsOf(a[0]).reduce((s, v, i) => (typeof v === 'number' && ok(i) ? s + v : s), 0); }
+      case 'ASS': nargs(1, 1); return Math.abs(need(a[0]));
+      case 'RADQ': { nargs(1, 1); const x = need(a[0]); return x < 0 ? new Err('#NUM!') : Math.sqrt(x); }
+      case 'POTENZA': nargs(2, 2); return need(a[0]) ** need(a[1]);
+      case 'MEDIANA': { const w = numbers(a).sort((x, y) => x - y), m = w.length >> 1; return !w.length ? new Err('#NUM!') : w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2; }
+      case 'MAIUSC': nargs(1, 1); return asText(plain(a[0])).toUpperCase();
+      case 'MINUSC': nargs(1, 1); return asText(plain(a[0])).toLowerCase();
+      case 'MAIUSC.INIZ': nargs(1, 1); return asText(plain(a[0])).toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (m, p, c) => p + c.toUpperCase());
+      case 'ANNULLA.SPAZI': nargs(1, 1); return asText(plain(a[0])).trim().replace(/ +/g, ' ');
+      case 'LUNGHEZZA': nargs(1, 1); return asText(plain(a[0])).length;
+      case 'SINISTRA': nargs(1, 2); return asText(plain(a[0])).slice(0, a[1] ? need(a[1]) : 1);
+      case 'DESTRA': { nargs(1, 2); const k = a[1] ? need(a[1]) : 1, t = asText(plain(a[0])); return k > 0 ? t.slice(-k) : ''; }
+      case 'CONCATENA': case 'CONCAT': { const v = args(a), err = v.find((x) => x.v instanceof Err); return err ? err.v : v.map((x) => asText(x.v)).join(''); }
+      case 'OGGI': nargs(0, 0); return today();
+      case 'ADESSO': { nargs(0, 0); const d = new Date(); return today() + (d.getHours() * 60 + d.getMinutes()) / 1440; }
+      case 'GIORNO': nargs(1, 1); return serialDate(need(a[0])).d;
+      case 'MESE': nargs(1, 1); return serialDate(need(a[0])).m;
+      case 'ANNO': nargs(1, 1); return serialDate(need(a[0])).y;
+      case 'DATA': nargs(3, 3); return Math.round(Date.UTC(need(a[0]), need(a[1]) - 1, need(a[2])) / 864e5) + 25569;
+      case 'GIORNI': nargs(2, 2); return Math.floor(need(a[0])) - Math.floor(need(a[1]));
+      case 'DATA.MESE': case 'FINE.MESE': {
+        nargs(2, 2); const x = serialDate(need(a[0])), k = Math.trunc(need(a[1])), last = Math.round(Date.UTC(x.y, x.m + k, 0) / 864e5) + 25569;
+        return n.name === 'FINE.MESE' ? last : Math.min(last, Math.round(Date.UTC(x.y, x.m - 1 + k, 1) / 864e5) + 25569 + x.d - 1);
       }
       case 'CERCA.VERT': {
-        if (a.length < 3 || a.length > 4 || a[1].k !== 'range') return E.value;
-        const key = ev(a[0]), col = num(ev(a[2])), exact = a[3] ? !ev(a[3]) : false;
-        if (key instanceof Err) return key; if (col instanceof Err) return col;
-        const x = parseRef(a[1].a), y = parseRef(a[1].b);
-        if (col < 1 || col > Math.abs(y.c - x.c) + 1) return E.ref;
-        const same = (p, q) => (typeof p === 'string' && typeof q === 'string' ? p.toLowerCase() === q.toLowerCase() : p === q);
+        nargs(3, 4); if (a[1].k !== 'range') return E.value;
+        const key = plain(a[0]), col = Math.trunc(need(a[2])), exact = a[3] ? !plain(a[3]) : false, src = target(a[1]);
+        const x = parseRef(a[1].a), y = parseRef(a[1].b), c0 = Math.min(x.c, y.c);
+        if (col < 1) return E.value;
+        if (col > Math.abs(y.c - x.c) + 1) return E.ref;
         let best = null;
         for (let r = Math.min(x.r, y.r); r <= Math.max(x.r, y.r); r++) {
-          const k = valueOf(sheet, refName(Math.min(x.c, y.c), r), [...stack, ref]);
-          if (same(k, key)) { best = r; break; }
-          if (!exact && typeof k === 'number' && typeof key === 'number' && k <= key) best = r;
+          const k = get(src, refName(c0, r));
+          if (exact) { if (same(k, key)) { best = r; break; } continue; }
+          if (typeof k !== typeof key || k === '') continue;
+          if ((typeof k === 'string' ? k.toLowerCase() : k) <= (typeof key === 'string' ? key.toLowerCase() : key)) best = r; else break;
         }
-        return best === null ? E.na : valueOf(sheet, refName(Math.min(x.c, y.c) + col - 1, best), [...stack, ref]);
+        return best === null ? E.na : get(src, refName(c0 + col - 1, best));
       }
-      case 'E': { const v = a.map(ev); return v.find((x) => x instanceof Err) ?? v.every(Boolean); }
-      case 'O': { const v = a.map(ev); return v.find((x) => x instanceof Err) ?? v.some(Boolean); }
+      case 'E': case 'O': { if (!a.length) return E.value; const v = args(a).map((x) => x.v).filter((x) => x !== ''), err = v.find((x) => x instanceof Err); return err ?? (n.name === 'E' ? v.every(Boolean) : v.some(Boolean)); }
+      case 'NON': nargs(1, 1); return !plain(a[0]);
       default: return E.name;
     }
   };
-  const result = ev(tree);
-  return result === undefined ? '' : result;
+  try { const result = ev(tree); return result === undefined || result === '' && tree.k === 'ref' ? (tree.k === 'ref' ? 0 : '') : result; } catch (e) { return e instanceof Err ? e : E.value; }
+}
+
+/** Formato que Excel pondría solo: fecha o % escritos a mano, o heredado de las celdas de la fórmula. */
+export function inferFormat(sheet, ref, depth = 0) {
+  const own = sheet.styles?.[ref]?.fmt; if (own) return own === 'gen' ? undefined : own;
+  const raw = sheet.cells[ref]; if (!raw || depth > 12) return undefined;
+  if (!isFormula(raw)) return parseDate(raw) !== null ? 'date' : parseNumber(raw) !== null ? (/%\s*$/.test(raw) ? 'pct' : /€/.test(raw) ? 'eur' : undefined) : undefined;
+  let tree; try { tree = parse(raw.slice(1)); } catch { return undefined; }
+  const at = (n, r) => { const s = n.s ? BOOK.get(sheet)?.sheets.find((x) => x.name.toLowerCase() === n.s.toLowerCase()) : sheet; return s ? inferFormat(s, r.replace(/\$/g, ''), depth + 1) : undefined; };
+  const f = (n) => {
+    if (!n) return undefined;
+    if (n.k === 'ref') return at(n, n.v);
+    if (n.k === 'range') return at(n, n.a);
+    if (n.k === 'neg') return f(n.e);
+    if (n.k === 'bin') {
+      const l = f(n.l), r = f(n.r);
+      if (n.op === '+' || n.op === '-') { if (l === 'date' && r === 'date') return n.op === '-' ? undefined : 'date'; return l === 'date' || r === 'date' ? 'date' : l ?? r; }
+      if (n.op === '*') return l === 'eur' || r === 'eur' ? 'eur' : undefined;
+      if (n.op === '/') return l === 'eur' && r !== 'eur' ? 'eur' : undefined;
+      return undefined;
+    }
+    if (n.k === 'fn') {
+      if (['OGGI', 'ADESSO', 'DATA', 'DATA.MESE', 'FINE.MESE'].includes(n.name)) return 'date';
+      if (['SOMMA', 'MEDIA', 'MIN', 'MAX', 'MEDIANA', 'SOMMA.PIÙ.SE', 'ARROTONDA'].includes(n.name)) return f(n.args[0]);
+      if (['SOMMA.SE', 'MEDIA.SE'].includes(n.name)) return f(n.args[2] ?? n.args[0]);
+      if (n.name === 'SE.ERRORE') return f(n.args[0]);
+      if (n.name === 'SE') return f(n.args[1]);
+    }
+    return undefined;
+  };
+  return f(tree);
 }
 
 // ---------- visualización ----------
@@ -236,7 +312,7 @@ export function formatNumber(n, fmt) {
 export function display(sheet, ref, fmt) {
   const v = valueOf(sheet, ref);
   if (v instanceof Err) return v.code;
-  if (typeof v === 'number') return formatNumber(v, fmt);
+  if (typeof v === 'number') { const f = fmt ?? inferFormat(sheet, ref); return f === 'date' ? dateText(v) : formatNumber(v, f); }
   if (typeof v === 'boolean') return v ? 'VERO' : 'FALSO';
   return String(v);
 }
@@ -249,7 +325,7 @@ export function fillDown(sheet, from, toRow) {
   if (toRow <= src.r) throw new Error('Sotto questa cella non ci sono altre righe da riempire.');
   for (let r = src.r + 1; r <= toRow; r++) {
     sheet.cells[refName(src.c, r)] = isFormula(raw)
-      ? raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(\$?)([A-La-l])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, ac, c, ar, row) => (ar ? m : `${ac}${c.toUpperCase()}${Number(row) + (r - src.r)}`)))).join('')
+      ? raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(^|[^A-Za-z0-9.$_])(\$?)([A-Za-z])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, pre, ac, c, ar, row) => (ar ? m : `${pre}${ac}${c.toUpperCase()}${Number(row) + (r - src.r)}`)))).join('')
       : raw;
   }
 }
@@ -341,7 +417,7 @@ export const EXERCISES = [
 ];
 
 // ---------- stato ----------
-const CELL_KEY = /^[A-L]\d{1,3}$/;
+const CELL_KEY = /^[A-Z]\d{1,3}$/;
 /** Cartella di lavoro vuota (icona di Excel sul desktop): non fa parte degli esercizi. */
 export const FREE = { id: 'libero', lesson: 0, title: 'Cartel1', file: 'Cartel1', intro: '', cols: 12, rows: 30, cells: {}, tasks: [], success: '' };
 export function newState() { return { version: 1, ex: 0, selected: 'A1', sheets: {}, opened: [], done: {} }; }

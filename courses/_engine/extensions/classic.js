@@ -3,8 +3,7 @@
 // Los textos propios del curso vienen de `look` en course.yaml. Contenido siempre escapado con esc().
 // Generado a partir del frontend antiguo; el estado del laboratorio y del promemoria se guarda en este dispositivo.
 const V = new URL(import.meta.url).search; // ?v= del motor (evita cachés antiguas)
-const { restore: restoreSheet, EXERCISES, stickyStatus } = await import(`./sheet-lab.js${V}`);
-const { mountPcLab: mountSheetLab } = await import(`./pc-lab.js${V}`);
+const { mountPcLab, labProgress } = await import(`./pc-lab.js${V}`);
 const attestato = await import(`./attestato.js${V}`);
 const { newLab, openFolder, addFolder, rename, cut, paste, tasks, restoreLab, goUp } = await import(`./file-lab.js${V}`);
 
@@ -278,7 +277,7 @@ function mountPcPage() {
   document.body.classList.toggle('pc-standalone', current.page === 'pclab');
   if (current.page !== 'pclab') return;
   const closeWin = () => { window.close(); setTimeout(() => { location.hash = '#laboratorio'; }, 150); };
-  mountSheetLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', icon: { back: icon('back') }, standalone: true, onClose: closeWin });
+  mountPcLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', standalone: true, onClose: closeWin });
 }
 function route(isFirst = false) {
   const previous = current;
@@ -329,7 +328,7 @@ function recordQuiz(lesson, a) {
 }
 const quizIsDone = (l) => Boolean(A.progress().quiz?.[l.key]);
 function labIsDone() {
-  if (labKind === 'sheet') { const st = restoreSheet(storage.get(labKey + '-sheet', null)); return EXERCISES.every((ex) => stickyStatus(st, ex).every((t) => t.done)); }
+  if (labKind === 'sheet') return labProgress(storage.get(labKey + '-sheet', null)).complete;
   return tasks(lab).every((t) => t.done);
 }
 function certificateStatus() {
@@ -420,9 +419,8 @@ function bindCertificate() {
 
 const PC_LAB_URL = () => `${location.pathname}${location.search}#pc-lab`;
 function sheetLauncher(){
-  const done = labIsDone(), st = restoreSheet(storage.get(labKey + '-sheet', null));
-  const n = EXERCISES.filter((ex) => stickyStatus(st, ex).every((t) => t.done)).length;
-  return `<a class="breadcrumb" href="#home">${icon('back')} Torna al corso</a><div class="lab-heading"><div><p class="eyebrow">LABORATORIO EXCEL · PC VIRTUALE</p><h1>Il tuo computer<br>di prova.</h1><p class="intro">Un computer simulato con il desktop e il programma Excel, dove esercitarti senza paura di sbagliare. Si apre in una finestra a parte: quando hai finito, torna qui.</p></div></div><section class="lab-task-panel pc-launch"><p class="lab-status ${done ? 'done' : ''}" role="status">${done ? '✓ Laboratorio completato' : `${n} di ${EXERCISES.length} esercizi completati`}</p><p>${done ? 'Hai svolto tutti gli esercizi: il laboratorio risulta completato e conta per l’attestato. Puoi riaprirlo quando vuoi per riprovare.' : 'Apri il laboratorio, fai doppio clic sul file di ogni esercizio e segui i passaggi. I progressi si salvano da soli.'}</p><a class="btn btn-primary" id="open-pc-lab" href="${esc(PC_LAB_URL())}" target="pc-lab-window" rel="opener">${icon('computer')} ${done ? 'Riapri' : 'Apri'} il laboratorio in una finestra</a></section>`;
+  const { complete: done, done: n, total: all } = labProgress(storage.get(labKey + '-sheet', null));
+  return `<a class="breadcrumb" href="#home">${icon('back')} Torna al corso</a><div class="lab-heading"><div><p class="eyebrow">EXCEL E POWERPOINT · PC VIRTUALE</p><h1>Il tuo computer<br>di prova.</h1><p class="intro">Un computer simulato con il desktop, le cartelle, il Cestino, Excel e PowerPoint, dove esercitarti senza paura di sbagliare. I file che crei si possono scaricare e aprire con il vero Office. Si apre in una finestra a parte: quando hai finito, torna qui.</p></div></div><section class="lab-task-panel pc-launch"><p class="lab-status ${done ? 'done' : ''}" role="status">${done ? `✓ Laboratorio completato${n < all ? ` · ${n} di ${all} esercizi svolti` : ''}` : `${n} di ${all} esercizi completati`}</p><p>${done ? 'Il laboratorio risulta completato e conta per l’attestato. Puoi riaprirlo quando vuoi per provare gli altri esercizi o riprovare.' : 'Apri il laboratorio, fai doppio clic sul file di ogni esercizio e segui i passaggi. I progressi si salvano da soli.'}</p><a class="btn btn-primary" id="open-pc-lab" href="${esc(PC_LAB_URL())}" target="pc-lab-window" rel="opener">${icon('computer')} ${done ? 'Riapri' : 'Apri'} il laboratorio in una finestra</a></section>`;
 }
 function labPage(){
   if(labKind==='sheet')return sheetLauncher();

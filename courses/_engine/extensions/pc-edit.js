@@ -1,9 +1,9 @@
 // Funciones puras del laboratorio «PC virtuale»: relleno automático (series), copiar/pegar, formatos, bordes y deshacer.
 // Sin DOM: se prueban con node --test. Usa el modelo de sheet-lab.js (sheet.cells, sheet.styles).
-import { parseRef, refName, colName, colNum, isFormula, parseNumber } from './sheet-lab.js';
+const { parseRef, refName, colName, colNum, isFormula, parseNumber, valueOf, inferFormat, dateText, serialDate, Err } = await import(`./sheet-lab.js${new URL(import.meta.url).search}`);
 
-export const MAX_COLS = 12;
-export const MAX_ROWS = 30;
+export const MAX_COLS = 26;
+export const MAX_ROWS = 100;
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const MONTHS_S = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const DAYS = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
@@ -15,10 +15,10 @@ const TRAIL = /^(.*?)(\d+)$/;
 /** Copia una fórmula desplazando las referencias relativas (dc columnas, dr filas). Los $ bloquean. */
 export function shiftFormula(raw, dc, dr) {
   if (!isFormula(raw)) return raw;
-  return raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(\$?)([A-La-l])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, ac, c, ar, row) => {
+  return raw.split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : part.replace(/(^|[^A-Za-z0-9.$_])(\$?)([A-Za-z])(\$?)(\d{1,3})(?![A-Za-z0-9(])/g, (m, pre, ac, c, ar, row) => {
     const col = ac ? colNum(c.toUpperCase()) : colNum(c.toUpperCase()) + dc, r = ar ? Number(row) : Number(row) + dr;
-    if (col < 1 || col > MAX_COLS || r < 1 || r > 999) return '#RIF!';
-    return `${ac}${colName(col)}${ar}${r}`;
+    if (col < 1 || col > MAX_COLS || r < 1 || r > 999) return `${pre}#RIF!`;
+    return `${pre}${ac}${colName(col)}${ar}${r}`;
   }))).join('');
 }
 
@@ -144,11 +144,32 @@ function fixed(n, d) { const neg = n < 0 && Math.round(Math.abs(n) * 10 ** d) > 
 /** Texto de un número según el formato elegido; null si se usa la visualización predeterminada. */
 export function formatCell(v, fmt, dec) {
   if (typeof v !== 'number') return null;
+  if (fmt === 'date') return dateText(v);
+  if (fmt === 'datel') { const x = serialDate(v); return `${DAYS[x.w]} ${x.d} ${MONTHS[x.m - 1]} ${x.y}`; }
+  if (fmt === 'cont') return `${fixed(v, dec ?? 2)} € `;
+  if (fmt === 'sci') return v.toExponential(dec ?? 2).toUpperCase().replace('.', ',').replace(/E([+-])(\d)$/, 'E$10$2');
   if (fmt === 'pct') return `${fixed(v * 100, dec ?? 0)}%`;
   if (fmt === 'eur') return `${fixed(v, dec ?? 2)} €`;
   if (fmt === 'num') return fixed(v, dec ?? 2);
   if (dec !== undefined && dec !== null) return fixed(v, dec);
   return null;
+}
+/** Texto que muestra una celda, con su formato (propio o el que Excel deduce). */
+export function textOf(sheet, ref) {
+  const v = valueOf(sheet, ref);
+  if (v === '') return '';
+  if (v instanceof Err) return v.code;
+  if (typeof v === 'boolean') return v ? 'VERO' : 'FALSO';
+  if (typeof v !== 'number') return String(v);
+  const st = sheet.styles?.[ref], f = st?.fmt === 'gen' ? undefined : st?.fmt ?? inferFormat(sheet, ref), raw = sheet.cells[ref];
+  const dec = st?.dec ?? (!st?.fmt && f === 'pct' && !isFormula(raw) ? (/,(\d+)\s*%/.exec(raw)?.[1].length ?? 0) : undefined);
+  return formatCell(v, f, dec) ?? generalText(v);
+}
+/** Formato Generale: sin puntos de millar, hasta 9 decimales. */
+export function generalText(v) {
+  const a = Math.abs(v);
+  if (a !== 0 && (a >= 1e11 || a < 1e-9)) return v.toExponential(5).toUpperCase().replace(/\.?0+E/, 'E').replace('.', ',');
+  return String(Number(v.toPrecision(11))).replace('.', ',');
 }
 /** Cantidad de decimales que muestra hoy un valor (para «Aumenta decimali»). */
 export const decimalsOf = (v) => { const s = String(Math.round(v * 1e6) / 1e6).split('.')[1]; return s ? s.length : 0; };
