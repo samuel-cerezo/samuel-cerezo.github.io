@@ -49,6 +49,23 @@ function item([id, label, ic, opt = '', extra], state) {
   return `<button type="button" class="rb ${has('big') ? 'big' : has('txt') ? 'txt' : 'sm'}${s.on ? ' on' : ''}" data-rb="${esc(id)}" title="${esc(tip)}" aria-label="${esc(tip)}"${s.on !== undefined ? ` aria-pressed="${Boolean(s.on)}"` : ''}${dis ? ' aria-disabled="true"' : ''} tabindex="-1"><span class="ic">${ic}</span>${has('big') || has('txt') ? `<span class="lb">${esc(label)}${has('drop') ? '<i class="ch"></i>' : ''}</span>` : has('drop') ? '<i class="ch"></i>' : ''}</button>`;
 }
 export const ribbon = (groups, state = () => ({})) => `<div class="ribbon" role="toolbar" aria-label="Barra multifunzione">${groups.map((g) => `<div class="rg"><div class="ri${g.rows ? ' rows' : ''}">${g.rows ? g.rows.map((r) => `<div class="rr">${r.map((i) => item(i, state)).join('')}</div>`).join('') : g.items.map((i) => item(i, state)).join('')}</div><div class="rn">${esc(g.n)}</div></div>`).join('')}</div>`;
+/** Si la cinta no entra, flechas a los lados (como Office) en vez de una barra de desplazamiento que tapa los nombres de los grupos. */
+export function ribbonNav(box) {
+  const bar = () => box.querySelector('.ribbon');
+  const paint = () => {
+    const r = bar(); if (!r) return;
+    for (const [d, cls, label, on] of [[-1, 'l', 'Scorri a sinistra', r.scrollLeft > 2], [1, 'r', 'Scorri a destra', r.scrollLeft + r.clientWidth < r.scrollWidth - 2]]) {
+      let b = box.querySelector(`.rsc.${cls}`);
+      if (!b) { b = Object.assign(document.createElement('button'), { type: 'button', className: `rsc ${cls}`, tabIndex: -1, innerHTML: `<svg viewBox="0 0 10 16" aria-hidden="true"><path d="${d < 0 ? 'M7 3 2 8l5 5' : 'M3 3l5 5-5 5'}" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>` }); b.setAttribute('aria-label', label); b.dataset.rsc = d; box.append(b); }
+      b.hidden = !on;
+    }
+  };
+  box.addEventListener('mousedown', (e) => { if (e.target.closest('.rsc')) e.preventDefault(); });
+  box.addEventListener('click', (e) => { const b = e.target.closest('.rsc'); if (b) { e.stopPropagation(); const r = bar(); r.scrollBy({ left: b.dataset.rsc * r.clientWidth * 0.6, behavior: 'smooth' }); } });
+  box.addEventListener('wheel', (e) => { const r = bar(); if (e.ctrlKey || !r || r.scrollWidth <= r.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; e.preventDefault(); r.scrollLeft += e.deltaY; }, { passive: false });
+  box.addEventListener('scroll', paint, true);
+  new ResizeObserver(paint).observe(box); new MutationObserver((m) => { if (m.some((x) => [...x.addedNodes].some((n) => n.classList?.contains('ribbon')))) paint(); }).observe(box, { childList: true });
+}
 export const tx = (t, cls = '') => `<b class="tx ${cls}">${t}</b>`;
 export const PALETTE = ['#ffffff', '#000000', '#e7e6e6', '#44546a', '#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47', '#f2f2f2', '#7f7f7f', '#d0cece', '#d6dce4', '#d9e1f2', '#fce4d6', '#ededed', '#fff2cc', '#ddebf7', '#e2efda', '#bfbfbf', '#404040', '#757171', '#8497b0', '#8ea9db', '#f4b084', '#c9c9c9', '#ffd966', '#9bc2e6', '#a9d08e'];
 export const STANDARD = ['#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
