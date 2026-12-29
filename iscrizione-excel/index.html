@@ -68,7 +68,7 @@ footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.
     <input id="name" type="text" placeholder="Cognome e nome" aria-label="Cognome e nome" autocomplete="name" maxlength="80" required>
     <input id="administration" type="text" placeholder="Di quale amministrazione sei dipendente" aria-label="Di quale amministrazione sei dipendente" maxlength="120" required>
     <input id="site" type="text" placeholder="Sede di lavoro" aria-label="Sede di lavoro" maxlength="120" required>
-    <input id="phone" type="tel" placeholder="Cellulare (es. 333 1234567)" aria-label="Cellulare" autocomplete="tel" inputmode="tel" maxlength="30" required aria-describedby="err-phone">
+    <input id="phone" type="tel" value="+39 " placeholder="+39 333 1234567" aria-label="Cellulare (prefisso +39 già inserito: aggiungi il tuo numero)" autocomplete="tel" inputmode="tel" maxlength="30" required aria-describedby="err-phone">
     <div class="ferr" id="err-phone" role="alert" hidden></div>
     <input id="email" type="email" placeholder="Indirizzo mail" aria-label="Indirizzo mail (necessario per accedere al corso)" autocomplete="email" maxlength="254" required>
     <div class="uil" role="radiogroup" aria-label="Sei iscritto Uil?">Sei iscritto Uil ?
@@ -157,7 +157,7 @@ function normalizeName(value) {
   return String(value ?? '').trim().split(/\s+/).filter(Boolean).map(fixWord).join(' ');
 }
 function normalizePhone(value) {
-  const t = String(value ?? '').trim();
+  let t = String(value ?? '').trim().replace(/^\+39\s*(?=\+|00)/, '');
   if (!t || /[^0-9+\s().\/-]/.test(t) || t.indexOf('+') > 0) return null;
   let d = t.replace(/\D/g, ''), international = t.startsWith('+');
   if (!international && d.startsWith('00')) { d = d.slice(2); international = true; }
@@ -169,16 +169,31 @@ function normalizePhone(value) {
   return `+39 ${d.slice(0, 3)} ${d.slice(3)}`;
 }
 const PHONE_MSG = 'Numero non valido. Scrivi un cellulare italiano (es. 333 1234567) oppure un numero estero con prefisso (es. +34 612 345 678).';
+const PREFIX = '+39 ';
+const phoneIsEmpty = () => /^\+?(39)?\s*$/.test($('phone').value.trim());
 function checkPhone(show) {
   const input = $('phone'), err = $('err-phone');
+  if (phoneIsEmpty()) {
+    input.value = PREFIX; // solo il prefisso = campo vuoto
+    if (show) { input.setAttribute('aria-invalid', 'true'); err.textContent = 'Inserisci il tuo numero di cellulare.'; err.hidden = false; }
+    return null;
+  }
   const n = normalizePhone(input.value);
   if (n) { input.value = n; input.removeAttribute('aria-invalid'); err.hidden = true; return n; }
   if (show) { input.setAttribute('aria-invalid', 'true'); err.textContent = PHONE_MSG; err.hidden = false; }
   return null;
 }
+// Se incolli un numero che porta già il suo prefisso (+39, 0039, +34...), il «+39 » precompilato non si duplica.
+$('phone').addEventListener('input', () => {
+  const v = $('phone').value;
+  const rest = v.startsWith(PREFIX) ? v.slice(PREFIX.length) : v;
+  if (v.startsWith(PREFIX) && /^\s*(\+|00)/.test(rest)) $('phone').value = rest.trimStart();
+  else if (!v.trim()) $('phone').value = PREFIX;
+  if (!$('err-phone').hidden) checkPhone(false);
+});
+$('phone').addEventListener('focus', () => { const i = $('phone'); if (!i.value.trim()) i.value = PREFIX; setTimeout(() => i.setSelectionRange(i.value.length, i.value.length), 0); });
+$('phone').addEventListener('blur', () => { if (!phoneIsEmpty()) checkPhone(true); else $('phone').value = PREFIX; });
 $('name').addEventListener('blur', () => { $('name').value = normalizeName($('name').value); });
-$('phone').addEventListener('blur', () => { if ($('phone').value.trim()) checkPhone(true); });
-$('phone').addEventListener('input', () => { if (!$('err-phone').hidden) checkPhone(false); });
 
 const ERR = { invalid_name: 'Scrivi cognome e nome.', invalid_administration: 'Indica l’amministrazione.', invalid_site: 'Indica la sede.', invalid_phone: PHONE_MSG, invalid_email: 'Controlla l’indirizzo mail.', invalid_uilMember: 'Indica se sei iscritto alla UIL.', consent_required: 'Per iscriverti serve il consenso al trattamento dei dati.', too_many_requests: 'Troppi invii. Riprova più tardi.', enrollment_closed: 'Le iscrizioni sono chiuse.' };
 $('form').addEventListener('submit', async (e) => {
