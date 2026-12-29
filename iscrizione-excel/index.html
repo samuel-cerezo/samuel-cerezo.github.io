@@ -26,6 +26,8 @@ header a{margin-left:auto;color:#9aa6b3;text-decoration:none;font-size:.95rem;le
 h2{font-size:1.25rem;font-weight:500;margin:.4rem 0 1.2rem 10px}
 input[type=text],input[type=tel],input[type=email]{display:block;width:100%;max-width:350px;font:inherit;font-size:.95rem;padding:.3rem .4rem;border:1px solid #888;border-radius:2px;background:#fff;margin:0 0 1.35rem 0}
 input::placeholder{color:#767676}
+.ferr{margin:-1rem 0 1rem;color:var(--ko);font-size:.92rem;max-width:520px}
+input[aria-invalid=true]{border-color:var(--ko);border-width:2px}
 input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 .uil{margin:.2rem 0 1rem 10px;font-size:1rem}.uil label{margin:0 .4rem 0 .2rem;font-weight:400;display:inline-flex;gap:.25rem;align-items:center}
 hr{border:0;border-top:1px solid var(--border);margin:1rem 10px}
@@ -66,7 +68,8 @@ footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.
     <input id="name" type="text" placeholder="Cognome e nome" aria-label="Cognome e nome" autocomplete="name" maxlength="80" required>
     <input id="administration" type="text" placeholder="Di quale amministrazione sei dipendente" aria-label="Di quale amministrazione sei dipendente" maxlength="120" required>
     <input id="site" type="text" placeholder="Sede di lavoro" aria-label="Sede di lavoro" maxlength="120" required>
-    <input id="phone" type="tel" placeholder="Cellulare" aria-label="Cellulare" autocomplete="tel" inputmode="tel" maxlength="25" required>
+    <input id="phone" type="tel" placeholder="Cellulare (es. 333 1234567)" aria-label="Cellulare" autocomplete="tel" inputmode="tel" maxlength="30" required aria-describedby="err-phone">
+    <div class="ferr" id="err-phone" role="alert" hidden></div>
     <input id="email" type="email" placeholder="Indirizzo mail" aria-label="Indirizzo mail (necessario per accedere al corso)" autocomplete="email" maxlength="254" required>
     <div class="uil" role="radiogroup" aria-label="Sei iscritto Uil?">Sei iscritto Uil ?
       <label><input type="radio" name="uil" value="yes"> SI</label>
@@ -143,10 +146,46 @@ async function init() {
     show(open ? 'form' : 'closed');
   } catch { show('unavailable'); }
 }
-const ERR = { invalid_name: 'Scrivi cognome e nome.', invalid_administration: 'Indica l’amministrazione.', invalid_site: 'Indica la sede.', invalid_phone: 'Controlla il numero di cellulare.', invalid_email: 'Controlla l’indirizzo mail.', invalid_uilMember: 'Indica se sei iscritto alla UIL.', consent_required: 'Per iscriverti serve il consenso al trattamento dei dati.', too_many_requests: 'Troppi invii. Riprova più tardi.', enrollment_closed: 'Le iscrizioni sono chiuse.' };
+// ---------- nome e cellulare (stesse regole del server) ----------
+function normalizeName(value) {
+  const up = (c) => c.toLocaleUpperCase('it');
+  const fixWord = (w) => {
+    const hasUpper = w !== w.toLocaleLowerCase('it'), hasLower = w !== w.toLocaleUpperCase('it');
+    if (hasUpper && hasLower) return up(w.charAt(0)) + w.slice(1);
+    return w.toLocaleLowerCase('it').replace(/(^|['’\-])(\p{L})/gu, (_, sep, ch) => sep + up(ch));
+  };
+  return String(value ?? '').trim().split(/\s+/).filter(Boolean).map(fixWord).join(' ');
+}
+function normalizePhone(value) {
+  const t = String(value ?? '').trim();
+  if (!t || /[^0-9+\s().\/-]/.test(t) || t.indexOf('+') > 0) return null;
+  let d = t.replace(/\D/g, ''), international = t.startsWith('+');
+  if (!international && d.startsWith('00')) { d = d.slice(2); international = true; }
+  if (international) {
+    if (d.length < 8 || d.length > 15 || d.startsWith('0')) return null;
+    if (d.startsWith('39')) d = d.slice(2); else return `+${d}`;
+  } else if (d.length === 12 && d.startsWith('393')) d = d.slice(2);
+  if (!/^3\d{8,9}$/.test(d)) return null;
+  return `+39 ${d.slice(0, 3)} ${d.slice(3)}`;
+}
+const PHONE_MSG = 'Numero non valido. Scrivi un cellulare italiano (es. 333 1234567) oppure un numero estero con prefisso (es. +34 612 345 678).';
+function checkPhone(show) {
+  const input = $('phone'), err = $('err-phone');
+  const n = normalizePhone(input.value);
+  if (n) { input.value = n; input.removeAttribute('aria-invalid'); err.hidden = true; return n; }
+  if (show) { input.setAttribute('aria-invalid', 'true'); err.textContent = PHONE_MSG; err.hidden = false; }
+  return null;
+}
+$('name').addEventListener('blur', () => { $('name').value = normalizeName($('name').value); });
+$('phone').addEventListener('blur', () => { if ($('phone').value.trim()) checkPhone(true); });
+$('phone').addEventListener('input', () => { if (!$('err-phone').hidden) checkPhone(false); });
+
+const ERR = { invalid_name: 'Scrivi cognome e nome.', invalid_administration: 'Indica l’amministrazione.', invalid_site: 'Indica la sede.', invalid_phone: PHONE_MSG, invalid_email: 'Controlla l’indirizzo mail.', invalid_uilMember: 'Indica se sei iscritto alla UIL.', consent_required: 'Per iscriverti serve il consenso al trattamento dei dati.', too_many_requests: 'Troppi invii. Riprova più tardi.', enrollment_closed: 'Le iscrizioni sono chiuse.' };
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('error'); err.hidden = true;
+  $('name').value = normalizeName($('name').value);
+  if (!checkPhone(true)) { $('phone').focus(); return; } // i dati già scritti restano nel modulo
   const uil = document.querySelector('input[name=uil]:checked')?.value ?? null;
   const body = { name: $('name').value, administration: $('administration').value, site: $('site').value, phone: $('phone').value, email: $('email').value, uilMember: uil, consent: $('consent').checked, website: $('website').value };
   $('send').disabled = true;
