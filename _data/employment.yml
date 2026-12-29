@@ -29,17 +29,17 @@
 #  location: Zaragoza, Spain
 
 - company: Hydroner
-  role: Junior Engineer
+  role: Software Engineer
   description: >-
     Contributed to the development and deployment of wireless communication systems for IoT-based monitoring in oilfield environments.
-  dates: "Jun 2020 - Feb 2021"
+  dates: "Sep 2020 - Mar 2021"
   location: Neuquén, Argentina
   featured: true
 
 - company: Matra SRL
   role: Junior Automation Engineer
   description: >-
-    Designed and implemented automated control systems for clients in the oil industry using Allen-Bradley and Siemens PLCs.
+    Designed and implemented automated control systems for clients in the oil industry using Allen-Bradley PLCs.
   dates: "2019 - 2020"
   location: Neuquén, Argentina
   featured: true
