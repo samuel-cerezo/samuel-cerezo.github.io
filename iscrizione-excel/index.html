@@ -77,7 +77,11 @@ footer{background:#333;border-top:3px solid var(--orange);color:#ddd;font-size:.
     <div class="text">
       Iscritti alla Uil: Gratuito, inviare la scheda di partecipazione<br>
       Non iscritti : 120 euro iva compresa<br>
-      Per i non iscritti, le coordinate per il bonifico e i dati utili alla fatturazione ti saranno comunicati via mail dopo l'invio della scheda.<br>
+      Il pagamento potrà essere effettuato tramite bonifico alle seguenti coordinate bancarie:<br>
+      IBAN: IT 97 N 01030 02812 000063187358 Intestato a: ENFAP TOSCANA<br>
+      Causale: Corso "Primi passi con Excel e PowerPoint"<br>
+      (nome e cognome nel caso in cui il bonifico venga fatto con conto intestato ad altra persona da quella partecipante al corso)<br>
+      Si prega di inviare copia della ricevuta del bonifico a <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>. I dati utili alla fatturazione ti saranno richiesti via mail.<br>
       L'indirizzo mail è necessario per poter accedere al corso.<br>
       Per informazioni: <a href="mailto:uilfpluccaformazione@gmail.com">uilfpluccaformazione@gmail.com</a>
     </div>
@@ -123,8 +127,8 @@ const CONFIG = {
   api: 'https://pdf2course.samuel-cerezo.workers.dev',
   slug: 'primi-passi-con-excel',
   logo: 'logo-uil-fp-lucca-hd.png',
-  // Coordinate bancarie: NON pubblicare finché la UIL non le conferma. Con null si dice solo che arriveranno via mail.
-  payment: null, // es. { iban: 'IT..', holder: '...', reason: 'Corso "Primi passi con Excel e PowerPoint"' }
+  // Stesso IBAN del corso precedente (confermato da Samu il 29/12/2026); IBAN verificato (mod 97 e CIN).
+  payment: { iban: 'IT 97 N 01030 02812 000063187358', holder: 'ENFAP TOSCANA', reason: 'Corso "Primi passi con Excel e PowerPoint"' },
 };
 const $ = (id) => document.getElementById(id);
 const base = `${CONFIG.api}/api/courses/${CONFIG.slug}`;
@@ -153,7 +157,7 @@ $('form').addEventListener('submit', async (e) => {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { err.textContent = ERR[json.error] ?? 'Non è stato possibile inviare la scheda. Riprova.'; err.hidden = false; return; }
     $('pay').textContent = uil === 'no'
-      ? (CONFIG.payment ? `Quota: 120 euro IVA compresa. Bonifico a ${CONFIG.payment.holder}, IBAN ${CONFIG.payment.iban}, causale: ${CONFIG.payment.reason}. Invia la ricevuta a uilfpluccaformazione@gmail.com.` : 'Quota: 120 euro IVA compresa. Le coordinate per il pagamento ti saranno comunicate via mail.')
+      ? `Quota: 120 euro IVA compresa. Bonifico a ${CONFIG.payment.holder}, IBAN ${CONFIG.payment.iban}, causale: ${CONFIG.payment.reason}. Invia la ricevuta a uilfpluccaformazione@gmail.com.`
       : 'Per gli iscritti UIL il corso è gratuito.';
     show('form', false); show('done');
   } catch { err.textContent = 'Connessione non riuscita. Riprova.'; err.hidden = false; }
