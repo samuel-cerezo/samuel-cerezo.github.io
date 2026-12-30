@@ -13,6 +13,39 @@ const TABS = [
 ];
 export const TAB_IDS = TABS.map((t) => t.id);
 
+// Enlace público de inscripción y texto de invitación (el mismo de /mnt/project-files/excel/iscrizione-uil/Testo_invito_WhatsApp_Excel_PowerPoint.txt).
+// Solo los cursos con entrada aquí muestran el cuadro. Nada de esto es un dato personal.
+const ENROLLMENT = {
+  'primi-passi-con-excel': {
+    url: 'https://corsiuilfplucca.altervista.org',
+    invite: `💻 CORSO DI FORMAZIONE UIL FP Lucca
+"PRIMI PASSI CON EXCEL E POWERPOINT"
+
+🎯 A chi è rivolto
+Il corso è pensato per chi vuole imparare a usare tabelle, calcoli e presentazioni per lavorare con meno fatica ogni giorno. Si parte dalle basi, con esempi reali.
+
+📅 Quando
+Online su Zoom, 6 incontri da 2 ore: ogni mercoledì dalle 18 alle 20, a partire dal 10 marzo 2027.
+(10, 17, 24, 31 marzo · 7, 14 aprile)
+4 incontri di Excel e 2 di PowerPoint.
+
+💰 Quote di Partecipazione
+ * 💚 Iscritti UIL FP: GRATUITO
+ * 👥 Non Iscritti: € 120,00
+
+📝 Come Iscriversi
+Per completare l'iscrizione è necessario compilare il modulo indicato di seguito. Una volta inviato, ti contatteremo nel più breve tempo possibile!
+ * 📌 Compila il Modulo di Iscrizione
+
+https://corsiuilfplucca.altervista.org
+
+ℹ️ Informazioni e Contatti
+Per ulteriori informazioni rivolgiti ai tuoi delegati UIL FP Lucca.
+O invia mail a:
+uilfpluccaformazione@gmail.com`,
+  },
+};
+
 // Estado en memoria (se pierde al recargar la página; no se escribe en localStorage).
 const S = { slug: null, enroll: null, certs: null, progress: {}, loading: false, error: null, q: '', filter: 'all', loadedAt: 0 };
 
@@ -61,6 +94,19 @@ async function loadData(ctx) {
 // ---------- vistas ----------
 const stat = (ctx, cls, iconName, value, label, extra = '') => `<div class="dp-kpi dp-${cls}"><span class="dp-kpi-icon">${ctx.icon(iconName)}</span><div><strong>${value}</strong><span>${label}</span>${extra}</div></div>`;
 
+function enrollBox(ctx) {
+  const cfg = ENROLLMENT[ctx.A.slug];
+  if (!cfg) return '';
+  const { esc, icon } = ctx;
+  const open = S.enroll?.open;
+  const state = S.enroll ? `<span class="dp-pill-state ${open ? 'is-open' : ''}"><i></i>Iscrizioni ${open ? 'aperte' : 'chiuse'}</span>` : '<span class="dp-pill-state">…</span>';
+  const wa = `https://wa.me/?text=${encodeURIComponent(cfg.invite)}`;
+  return `<section class="dp-card dp-enroll"><div class="dp-card-head"><h2>Link di iscrizione</h2>${state}</div>
+    <p class="dp-sub">${open === false ? 'Il modulo è chiuso: chi apre il link vede che le iscrizioni non sono aperte. ' : ''}Questo è l’indirizzo da dare ai partecipanti.</p>
+    <div class="dp-linkrow"><input class="form-field" readonly value="${esc(cfg.url)}" aria-label="Link di iscrizione" onclick="this.select()"></div>
+    <div class="dp-linkbtns"><a class="btn btn-primary" href="${esc(cfg.url)}" target="_blank" rel="noopener">${icon('globe')} Apri il modulo</a><button type="button" class="btn btn-secondary" data-dp-copy="${esc(cfg.url)}" data-dp-copy-msg="Link di iscrizione copiato.">Copia il link</button><button type="button" class="btn btn-secondary" data-dp-copy="${esc(cfg.invite)}" data-dp-copy-msg="Testo di invito copiato.">Copia il testo di invito</button><a class="btn btn-soft" href="${esc(wa)}" target="_blank" rel="noopener">Condividi su WhatsApp</a></div></section>`;
+}
+
 function kpis(ctx) {
   const { content, esc } = ctx;
   const items = S.enroll?.items ?? [];
@@ -108,6 +154,7 @@ function overview(ctx) {
   const roadmap = `<div class="dp-roadmap">${Array.from({ length: content.total }, (_, k) => k + 1).map((n) => { const isOpen = (content.state?.released ?? []).includes(n); return `<a href="#docente/lezioni" class="dp-step ${isOpen ? 'is-open' : ''}" title="Lezione ${n}: ${isOpen ? 'aperta' : 'chiusa'}"><b>${n}</b><span>${isOpen ? 'Aperta' : 'Chiusa'}</span></a>`; }).join('')}</div>`;
   const recent = [...items].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
   return `<div class="dp-grid">
+    <div class="dp-wide">${enrollBox(ctx)}</div>
     <section class="dp-card dp-wide"><h2>Da fare</h2>${todo.length ? `<div class="dp-todos">${todo.join('')}</div>` : `<p class="dp-empty">${icon('check')} Tutto a posto: niente da fare adesso.</p>`}</section>
     <section class="dp-card"><h2>Iscritti per tipo</h2>${S.enroll ? `<div class="dp-donut-wrap"><div class="dp-donut" style="--p:${pct}" role="img" aria-label="${uil} iscritti UIL su ${items.length}"><span>${items.length}</span></div><ul class="dp-legend"><li><i class="dp-dot dp-dot-green"></i>Iscritti UIL <b>${uil}</b></li><li><i class="dp-dot dp-dot-sand"></i>Non iscritti <b>${items.length - uil}</b></li></ul></div>` : '<p class="dp-empty">Caricamento…</p>'}</section>
     <section class="dp-card"><h2>Iscrizioni, ultimi 14 giorni</h2>${S.enroll ? barChart(items) : '<p class="dp-empty">Caricamento…</p>'}</section>
@@ -131,7 +178,7 @@ function enrolled(ctx) {
   const e = S.enroll;
   const mail = e.mail ?? {};
   const mailLine = mail.last ? `Ultimo invio (${esc(mail.last.kind)}): ${mail.last.ok ? '<b class="dp-ok">riuscito</b>' : `<b class="dp-ko">non riuscito</b> · ${esc(mail.last.reason ?? '')}`}` : 'Nessun invio registrato.';
-  return `<section class="dp-card">
+  return `${enrollBox(ctx)}<section class="dp-card">
     <div class="dp-card-head"><h2>Iscritti al corso</h2><div class="dp-toolbar">
       <button type="button" class="btn btn-primary" data-dp-csv>${icon('download')} Scarica per Excel</button>
       <button type="button" class="btn ${e.open ? 'btn-secondary' : 'btn-soft'}" data-dp-open="${e.open ? 'false' : 'true'}">${e.open ? 'Chiudi le iscrizioni' : 'Apri le iscrizioni'}</button>
@@ -320,7 +367,7 @@ export function hydrate(ctx, tab) {
         const ta = Object.assign(document.createElement('textarea'), { value: link }); document.body.append(ta); ta.select();
         try { ok = document.execCommand('copy'); } catch { /* sin portapapeles */ } ta.remove();
       }
-      notify(ok ? 'Link personale copiato.' : 'Non riesco a copiare: usa i pulsanti WhatsApp o Mail.');
+      notify(ok ? (copy.dataset.dpCopyMsg || 'Link personale copiato.') : 'Non riesco a copiare: seleziona il testo e copialo a mano.');
       return;
     }
     const test = t.closest('[data-dp-testmail]');
