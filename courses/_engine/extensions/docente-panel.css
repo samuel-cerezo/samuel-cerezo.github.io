@@ -124,3 +124,5 @@
 .dp-linkrow input{margin:0;font-size:16px}.dp-linkbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.dp-linkbtns .btn{width:auto;min-height:44px}
 .dp-body>.dp-enroll+.dp-card{margin-top:16px}.dp-grid>.dp-wide>.dp-enroll{margin:0}
 @media(max-width:640px){.dp-linkbtns .btn{flex:1 1 100%}}
+
+.dp-pay.is-wait{background:#fbe9b7;color:#7b5a07}.dp-table td .dp-pay+.dp-link{display:block;margin-top:4px;font-size:13px}
