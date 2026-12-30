@@ -3,7 +3,7 @@
 const V = new URL(import.meta.url).search;
 const P = await import(`./pc-slides.js${V}`);
 const { imageSvg } = await import(`./pc-ops.js${V}`);
-const { IC, ribbon, ribbonNav, tx, paletteHtml, fileControl, esc } = await import(`./pc-ui.js${V}`);
+const { IC, ribbon, ribbonNav, tx, paletteHtml, fileControl, esc, titleLead } = await import(`./pc-ui.js${V}`);
 const { SW, SH, PT, plain, isEmptyText, titleOf, paraLen } = P;
 
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96];
@@ -56,7 +56,7 @@ export function createPowerPoint(win, host) {
   function travel(from, to) { if (!from.length) return; const keep = ed; to.push(shot()); const o = JSON.parse(from.pop()); file.doc = o.d; cur = o.cur; tsel = new Set([cur]); typeT = 0; pend = null; ed = null; if (keep && byId(keep.id)) { const e = byId(keep.id); if (keep.tc ? e.rows?.[keep.tc[0]]?.[keep.tc[1]] : e.t === 'text') ed = keep; } esel = new Set([...esel].filter(byId)); file.changed(); render(); if (ed) caretEnd(); }
 
   // ---------- dibujo ----------
-  const title = () => { const n = host.st.nodes[win.node], q = (id, l, ic, on) => `<button type="button" class="qat" data-rb="${id}" title="${l}" aria-label="${l}" tabindex="-1"${on ? '' : ' aria-disabled="true"'}>${ic}</button>`; win.setTitle(q('save', 'Salva (Ctrl+S)', IC.save, true) + q('undo', 'Annulla (Ctrl+Z)', IC.undo, undo.length) + q('redo', 'Ripeti (Ctrl+Y)', IC.redo, redo.length) + q('f5', 'Dall’inizio (F5)', IC.play, true), `${n?.name ?? ''}${file.dirty() && !file.isNew() ? ' •' : ''} – PowerPoint`); };
+  const title = () => { const n = host.st.nodes[win.node], q = (id, l, ic, on) => `<button type="button" class="qat" data-rb="${id}" title="${l}" aria-label="${l}" tabindex="-1"${on ? '' : ' aria-disabled="true"'}>${ic}</button>`; win.setTitle(titleLead('pptx') + q('save', 'Salva (Ctrl+S)', IC.save, true) + q('undo', 'Annulla (Ctrl+Z)', IC.undo, undo.length) + q('redo', 'Ripeti (Ctrl+Y)', IC.redo, redo.length) + q('f5', 'Dall’inizio (F5)', IC.play, true), `${n?.name ?? ''}${file.dirty() && !file.isNew() ? ' •' : ''} – PowerPoint`, `${n?.name ?? ''}${file.dirty() && !file.isNew() ? ' •' : ''}`); };
   function curStyle() {
     const e = ed ? byId(ed.id) : picked()[0]; if (!e) return null;
     if (e.t === 'table') { const [r, c] = ed?.tc ?? [0, 0], x = e.rows[r]?.[c] ?? {}; return { b: x.b ?? (e.header && r === 0), i: x.i, sz: e.sz, al: x.al ?? 'l', ff: P.themeOf(doc()).bf }; }
@@ -217,8 +217,8 @@ export function createPowerPoint(win, host) {
   }
   function pasteOpts() {
     const b = $('[data-po]'), e = lastPaste && byId(lastPaste.id); if (!b || !e) return false; const L = lastPaste;
-    if (L.kind === 'chart') { const m = (mode) => ({ on: e.mode === mode, act: () => { mut(() => { byId(L.id).mode = mode; }); } }); ui.menu(b, [{ head: 'Opzioni Incolla' }, { label: 'Usa tema di destinazione e incorpora cartella di lavoro', ...m('embed') }, { label: 'Usa tema di destinazione e collega dati', ...m('link') }, { label: 'Immagine', ...m('image') }]); return true; }
-    ui.menu(b, [{ head: 'Opzioni Incolla' }, { label: 'Usa stili destinazione', on: e.t === 'table' && e.rows[0][0]?.bg === undefined, act: () => mut(() => { for (const c of byId(L.id).rows.flat()) { delete c.bg; delete c.fg; delete c.b; } }) }, { label: 'Mantieni formattazione originale', on: e.rows?.[0][0]?.bg !== undefined, act: () => mut(() => { byId(L.id).rows.forEach((r, i) => r.forEach((c, j) => { c.bg = '#ffffff'; c.fg = '#000000'; c.b = Boolean(L.rows[i][j].b); })); }) }, { label: 'Mantieni solo testo', act: () => mut(() => { const i = els().findIndex((x) => x.id === L.id), t = P.textEl({ x: e.x, y: e.y, w: e.w, h: 40 }, L.rows.map((r) => r.map((c) => c.t).join('    '))); autofit(t); els()[i] = t; esel = new Set([t.id]); lastPaste = null; }) }]); return true;
+    if (L.kind === 'chart') { const m = (mode) => ({ on: e.mode === mode, act: () => { mut(() => { byId(L.id).mode = mode; }); } }); ui.menu(b, [{ head: 'Opzioni Incolla' }, { label: 'Usa tema di destinazione e incorpora cartella di lavoro', ic: IC.chart, ...m('embed') }, { label: 'Usa tema di destinazione e collega dati', ic: IC.chart, ...m('link') }, { label: 'Immagine', ic: IC.img, ...m('image') }]); return true; }
+    ui.menu(b, [{ head: 'Opzioni Incolla' }, { label: 'Usa stili destinazione', ic: IC.table, on: e.t === 'table' && e.rows[0][0]?.bg === undefined, act: () => mut(() => { for (const c of byId(L.id).rows.flat()) { delete c.bg; delete c.fg; delete c.b; } }) }, { label: 'Mantieni formattazione originale', ic: IC.brush, on: e.rows?.[0][0]?.bg !== undefined, act: () => mut(() => { byId(L.id).rows.forEach((r, i) => r.forEach((c, j) => { c.bg = '#ffffff'; c.fg = '#000000'; c.b = Boolean(L.rows[i][j].b); })); }) }, { label: 'Mantieni solo testo', ic: IC.abc, act: () => mut(() => { const i = els().findIndex((x) => x.id === L.id), t = P.textEl({ x: e.x, y: e.y, w: e.w, h: 40 }, L.rows.map((r) => r.map((c) => c.t).join('    '))); autofit(t); els()[i] = t; esel = new Set([t.id]); lastPaste = null; }) }]); return true;
   }
 
   // ---------- objetos ----------

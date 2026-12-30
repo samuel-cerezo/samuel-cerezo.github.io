@@ -148,3 +148,29 @@ body.pc-standalone .sidebar,body.pc-standalone .topbar,body.pc-standalone .mobil
 body.pc-standalone .page-shell{margin-left:0!important;padding-left:0!important;width:100%!important}
 body.pc-standalone{overflow:hidden}
 .pc-launch .lab-status{font-weight:700;font-size:18px;margin:0 0 8px}.pc-launch .lab-status.done{color:#1d6f42}
+
+/* ---- Aspecto de Office 365 en Excel y PowerPoint: barra de título, cinta en tarjeta, panel de miniaturas y barra de estado ---- */
+.k-xlsx .tb,.k-pptx .tb{height:42px;gap:6px;padding-right:2px}
+.tb-ap{display:grid;place-items:center;flex:none;width:24px;height:24px;margin:0 6px 0 8px;border-radius:5px;background:#fff;color:var(--app);font:800 15px/1 'Source Sans 3',system-ui,sans-serif}
+.tb-as{display:flex;align-items:center;gap:7px;flex:none;margin:0 6px 0 2px;font-size:12.5px;white-space:nowrap;opacity:.72;cursor:default}
+.tb-as i{position:relative;width:32px;height:16px;border:1.5px solid #fff;border-radius:8px}.tb-as i::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:#fff}
+.k-xlsx .tb-n,.k-pptx .tb-n{flex:0 1 auto;max-width:50%;padding:0 20px 0 6px;text-align:left;font-weight:600;font-size:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='m2 3.500 3 3 3-3' fill='none' stroke='%23fff' stroke-width='1.300'/%3E%3C/svg%3E") no-repeat right 4px center/10px}
+.tb-s{display:flex;align-items:center;gap:8px;flex:0 1 250px;min-width:90px;height:28px;margin:0 auto;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:7px;background:rgba(255,255,255,.2);color:#fff;font-size:13.5px;text-align:left}
+.tb-s:hover{background:rgba(255,255,255,.3)}.tb-s svg{width:15px;height:15px;flex:none;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}.tb-s span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.95}
+.k-xlsx .qat,.k-pptx .qat{width:28px}
+.k-xlsx .rtabs,.k-pptx .rtabs{background:#fff;padding:2px 10px 0;gap:2px}
+.k-xlsx .rtabs button,.k-pptx .rtabs button{padding:7px 10px 6px;font-size:14px;border-radius:5px 5px 0 0;border-bottom-width:3px}
+.k-xlsx .rtabs button:hover,.k-pptx .rtabs button:hover{background:#f3f2f1}
+.k-xlsx .rtabs button.on,.k-pptx .rtabs button.on{background:transparent;color:#1b1b1b;border-bottom-color:var(--app);border-bottom-left-radius:2px;border-bottom-right-radius:2px;font-weight:700}
+.k-xlsx .rtabs .ctxt,.k-pptx .rtabs .ctxt{color:var(--app)}
+.k-xlsx .rbx,.k-pptx .rbx{margin:2px 8px 8px;border:1px solid #e1dfdd;border-radius:10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1);overflow:hidden}
+.k-xlsx .rg,.k-pptx .rg{border-right-color:#e8e6e4;padding-top:6px}
+.k-xlsx .rn,.k-pptx .rn{font-size:11.5px;color:#605e5c}
+.k-xlsx .rb,.k-pptx .rb{border-radius:6px}.k-xlsx .rb.big,.k-pptx .rb.big{width:70px}.k-xlsx .rb.big svg,.k-pptx .rb.big svg{width:30px;height:30px}.k-xlsx .rb.big .ic,.k-pptx .rb.big .ic{height:32px}
+.k-pptx .ths{background:#f5f4f2;padding:10px 8px;border-right:0}.k-pptx .th{padding:5px 4px;border-radius:6px}.k-pptx .tns{border-radius:3px;outline-color:#cfcbc8}.k-pptx .th.sel .tns{outline:2.5px solid var(--app);border-radius:3px}.k-pptx .ths.act .th.sel{background:transparent}.k-pptx .tn{width:22px;font-size:14px;color:#605e5c}.k-pptx .th.sel .tn{color:var(--app)}
+.k-pptx .pmid{background:#ebebeb}
+.k-xlsx .stb,.k-pptx .stb{height:28px;background:#fafafa;border-top:1px solid #e1dfdd;font-size:12.5px}
+.k-xlsx .stb button.on,.k-pptx .stb button.on{background:#e8e6e4}
+@container (max-width:900px){.tb-as span{display:none}.tb-as{margin-right:2px}.tb-s span{display:none}.tb-s{flex:none;min-width:0;width:34px;padding:0;justify-content:center;margin:0 4px 0 auto}}
+@container (max-width:700px){.tb-as{display:none}.k-xlsx .tb-n,.k-pptx .tb-n{max-width:none;flex:1}.k-xlsx .rbx,.k-pptx .rbx{margin:2px 4px 6px}}
+@container (max-width:520px){.tb-s{display:none}.k-xlsx .tb,.k-pptx .tb{height:38px}}

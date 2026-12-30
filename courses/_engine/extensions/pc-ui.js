@@ -227,3 +227,6 @@ export function fileControl(win, host, kind) {
   };
   return ctl;
 }
+
+/** Cabecera de la ventana de Office: logo de la aplicación y «Salvataggio automatico» (solo para archivos en OneDrive: aquí siempre apagado). */
+export const titleLead = (kind) => `<span class="tb-ap" aria-hidden="true">${kind === 'xlsx' ? 'X' : 'P'}</span><span class="tb-as" role="switch" aria-checked="false" aria-disabled="true" title="Il salvataggio automatico è disponibile solo per i file salvati su OneDrive. Qui usa Salva (Ctrl+S)."><span>Salvataggio automatico</span><i></i></span>`;
