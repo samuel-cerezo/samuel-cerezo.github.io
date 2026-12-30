@@ -227,7 +227,7 @@ export function renderPanel(ctx, tab) {
     : tab === 'lezioni' ? `<div class="dp-embed">${ctx.sections.lessons}${ctx.sections.zoom}</div>`
     : tab === 'materiali' ? `<div class="dp-embed">${ctx.sections.materials}</div>`
     : overview(ctx);
-  return `<div id="dp-root" class="dp" data-tab="${tab}">
+  return `<div id="dp-root" class="dp" data-dp-tab="${tab}">
     <header class="dp-hero"><div><p class="dp-eyebrow">AREA DOCENTE</p><h1>${esc(content.raw.course.title)}</h1><p>${esc(content.raw.course.organization || '')}</p></div>
       <div class="dp-hero-side"><span class="dp-session">${icon('check')} Accesso docente attivo</span><div><button type="button" class="dp-hero-btn" data-dp-refresh>${S.loading ? 'Aggiorno…' : 'Aggiorna i dati'}</button><a class="dp-hero-btn" href="#home">Vedi come partecipante</a><a class="dp-hero-btn" href="#docente" data-action="logout">Esci</a></div></div></header>
     ${kpis(ctx)}${tabBar(ctx, tab)}
