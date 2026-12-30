@@ -175,28 +175,34 @@ export function generalText(v) {
 export const decimalsOf = (v) => { const s = String(Math.round(v * 1e6) / 1e6).split('.')[1]; return s ? s.length : 0; };
 
 // ---------- bordes ----------
-export const BORDER_MODES = [['b', 'Bordo inferiore'], ['t', 'Bordo superiore'], ['l', 'Bordo sinistro'], ['r', 'Bordo destro'], ['none', 'Nessun bordo'], ['all', 'Tutti i bordi'], ['outer', 'Bordo esterno']];
+export const BORDER_MODES = [['b', 'Bordo inferiore'], ['t', 'Bordo superiore'], ['l', 'Bordo sinistro'], ['r', 'Bordo destro'], ['none', 'Nessun bordo'], ['all', 'Tutti i bordi'], ['outer', 'Bordo esterno'], ['outerThick', 'Bordo esterno spesso'], ['bDouble', 'Bordo inferiore doppio'], ['bThick', 'Bordo inferiore spesso'], ['tb', 'Bordo superiore e inferiore'], ['tbThick', 'Bordo superiore e inferiore spesso'], ['tbDouble', 'Bordo superiore e inferiore doppio']];
+// modo -> [lados base, estilo]; el estilo es true (sottile), 'thick' o 'double'
+const BORDER_SPEC = { b: ['b', true], t: ['t', true], l: ['l', true], r: ['r', true], all: ['all', true], outer: ['outer', true], outerThick: ['outer', 'thick'], bDouble: ['b', 'double'], bThick: ['b', 'thick'], tb: ['tb', true], tbThick: ['tb', 'thick'], tbDouble: ['tb', 'double'] };
 export function applyBorders(sheet, g, mode) {
   sheet.styles ??= {};
+  const [base, style] = BORDER_SPEC[mode] ?? ['', true];
   for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
     const ref = refName(c, r), o = (sheet.styles[ref] ??= {}), bd = { ...(o.bd || {}) };
     if (mode === 'none') { delete o.bd; } else {
-      const sides = mode === 'all' ? ['t', 'b', 'l', 'r'] : mode === 'outer' ? [r === g.r1 && 't', r === g.r2 && 'b', c === g.c1 && 'l', c === g.c2 && 'r'].filter(Boolean) : mode === 'b' ? (r === g.r2 ? ['b'] : []) : mode === 't' ? (r === g.r1 ? ['t'] : []) : mode === 'l' ? (c === g.c1 ? ['l'] : []) : (c === g.c2 ? ['r'] : []);
-      for (const s of sides) bd[s] = true;
+      const top = r === g.r1, bot = r === g.r2, lef = c === g.c1, rig = c === g.c2;
+      const sides = { all: ['t', 'b', 'l', 'r'], outer: [top && 't', bot && 'b', lef && 'l', rig && 'r'], tb: [top && 't', bot && 'b'], b: [bot && 'b'], t: [top && 't'], l: [lef && 'l'], r: [rig && 'r'] }[base].filter(Boolean);
+      for (const sd of sides) bd[sd] = style;
       if (Object.keys(bd).length) o.bd = bd;
     }
     if (!Object.keys(o).length) delete sheet.styles[ref];
   }
 }
+/** Estilo CSS de un lado: true = 1px, 'thick' = 2px, 'double' = 3px double. */
+const sideCss = (v) => (v === 'thick' ? '2px solid #000' : v === 'double' ? '3px double #000' : '1px solid #000');
 /** CSS inline de los bordes de una celda; un borde inferior también puede venir del superior de la celda de abajo. */
 export function borderCss(sheet, ref) {
   const p = parseRef(ref), st = (c, r) => sheet.styles?.[refName(c, r)]?.bd || {};
   const own = st(p.c, p.r), below = p.r < MAX_ROWS ? st(p.c, p.r + 1) : {}, right = p.c < MAX_COLS ? st(p.c + 1, p.r) : {};
   const css = [];
-  if (own.b || below.t) css.push('border-bottom:1px solid #000');
-  if (own.r || right.l) css.push('border-right:1px solid #000');
-  if (own.t && p.r === 1) css.push('border-top:1px solid #000');
-  if (own.l && p.c === 1) css.push('border-left:1px solid #000');
+  if (own.b || below.t) css.push(`border-bottom:${sideCss(own.b || below.t)}`);
+  if (own.r || right.l) css.push(`border-right:${sideCss(own.r || right.l)}`);
+  if (own.t && p.r === 1) css.push(`border-top:${sideCss(own.t)}`);
+  if (own.l && p.c === 1) css.push(`border-left:${sideCss(own.l)}`);
   return css.join(';');
 }
 

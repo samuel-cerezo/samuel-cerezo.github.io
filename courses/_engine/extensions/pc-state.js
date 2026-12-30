@@ -203,7 +203,7 @@ function cleanStyle(v) {
   if (Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 8) o.dec = v.dec; if (Number.isInteger(v.ind) && v.ind > 0 && v.ind < 9) o.ind = v.ind;
   if (Number.isFinite(v.sz) && v.sz >= 6 && v.sz <= 72) o.sz = v.sz; if (typeof v.ff === 'string' && /^[A-Za-z ]{2,30}$/.test(v.ff)) o.ff = v.ff;
   if (hex(v.fg)) o.fg = v.fg; if (hex(v.bg)) o.bg = v.bg;
-  if (v.bd && typeof v.bd === 'object') { const bd = {}; for (const k of ['t', 'b', 'l', 'r']) if (v.bd[k] === true) bd[k] = true; if (Object.keys(bd).length) o.bd = bd; }
+  if (v.bd && typeof v.bd === 'object') { const bd = {}; for (const k of ['t', 'b', 'l', 'r']) if (v.bd[k] === true || v.bd[k] === 'thick' || v.bd[k] === 'double') bd[k] = v.bd[k]; if (Object.keys(bd).length) o.bd = bd; }
   return o;
 }
 function cleanSheet(v, i) {
