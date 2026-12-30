@@ -12,7 +12,7 @@ const ENGINE_VERSION = '1';
 const I18N = {
   it: {
     skip: 'Vai al contenuto', menu: 'Menu corso', home: 'Il mio corso', lessons: 'Le lezioni', upcoming: 'Prossimamente',
-    allCourses: '← Tutti i corsi', teacher: 'Accesso docente', loading: 'Caricamento del corso…',
+    allCourses: '← Tutti i corsi', teacher: 'Accesso docente', loading: 'Caricamento del corso…', slow: 'Il server sta rispondendo lentamente. Attendi ancora qualche istante oppure riprova.',
     loadError: 'Non riesco a caricare il corso. Controlla la connessione e riprova.', retry: 'Riprova',
     notFound: 'Questo corso non esiste o non è ancora pubblicato.', progress: (a, b) => `${a} di ${b} lezioni completate`,
     join: 'Entra nella lezione online', lesson: 'Lezione', objectives: 'Obiettivi', words: 'Parole da ricordare',
@@ -30,7 +30,7 @@ const I18N = {
   es: {
     skip: 'Ir al contenido', menu: 'Menú del curso', home: 'Mi curso', lessons: 'Las lecciones', upcoming: 'Próximamente',
     allCourses: '← Todos los cursos', teacher: 'Acceso docente', loading: 'Cargando el curso…',
-    loadError: 'No puedo cargar el curso. Revisa la conexión e inténtalo de nuevo.', retry: 'Reintentar',
+    loadError: 'No puedo cargar el curso. Revisa la conexión e inténtalo de nuevo.', retry: 'Reintentar', slow: 'El servidor responde despacio. Espera unos instantes o inténtalo de nuevo.',
     notFound: 'Este curso no existe o aún no está publicado.', progress: (a, b) => `${a} de ${b} lecciones completadas`,
     join: 'Entrar en la clase en línea', lesson: 'Lección', objectives: 'Objetivos', words: 'Palabras clave',
     activity: 'Actividad práctica', recap: 'Para recordar', quiz: 'Ponte a prueba', check: 'Comprobar',
@@ -47,7 +47,7 @@ const I18N = {
   en: {
     skip: 'Skip to content', menu: 'Course menu', home: 'My course', lessons: 'Lessons', upcoming: 'Coming soon',
     allCourses: '← All courses', teacher: 'Teacher access', loading: 'Loading the course…',
-    loadError: 'The course could not be loaded. Check your connection and try again.', retry: 'Try again',
+    loadError: 'The course could not be loaded. Check your connection and try again.', retry: 'Try again', slow: 'The server is responding slowly. Wait a moment or try again.',
     notFound: 'This course does not exist or is not published yet.', progress: (a, b) => `${a} of ${b} lessons completed`,
     join: 'Join the online lesson', lesson: 'Lesson', objectives: 'Objectives', words: 'Key words',
     activity: 'Hands-on activity', recap: 'Remember', quiz: 'Test yourself', check: 'Check',
@@ -228,14 +228,23 @@ function routeExtension(hash, opts = {}) {
 }
 
 // ---------- carga ----------
+let loadId = 0;
 async function load() {
-  render(h('p', { class: 'status', role: 'status' }, t.loading));
+  const mine = ++loadId;
+  const note = h('p', { class: 'status', role: 'status' }, t.loading);
+  render(note);
+  // Si el servidor tarda, lo digo con claridad y ofrezco reintentar (sin cortar la espera en curso).
+  const slowTimer = setTimeout(() => {
+    if (mine !== loadId || !note.isConnected) return;
+    note.replaceChildren(h('span', {}, t.loading), h('br'), h('span', {}, t.slow), h('br'), h('button', { class: 'btn', type: 'button', onclick: load }, t.retry));
+  }, 6000);
   try {
     let res = await api(`/api/courses/${encodeURIComponent(SLUG)}`);
     if (res.status === 401 || (token() && res.ok && !res.json.teacher)) {
       store.del(TOKEN_KEY, sessionStorage);
       res = await api(`/api/courses/${encodeURIComponent(SLUG)}`, { auth: false });
     }
+    if (mine !== loadId) return;
     if (res.status === 404) return render(h('p', { class: 'status' }, t.notFound));
     if (!res.ok) throw new Error(String(res.status));
     data = res.json;
@@ -243,6 +252,7 @@ async function load() {
     applyTheme(data.course);
     store.set(EXT_CACHE_KEY, data.course.extensions ?? []);
     await loadExtensions(data.course.extensions ?? []);
+    if (mine !== loadId) return;
     root.dataset.extensions = extensions.map((m) => m.name ?? '').join(' ') || (data.course.extensions ?? []).join(' ');
     const owner = extensions.find((m) => m.mount);
     if (owner) {
@@ -256,8 +266,10 @@ async function load() {
     }
     route();
   } catch {
+    if (mine !== loadId) return;
     // Sin conexión con el Worker: las extensiones que funcionan sin datos (p. ej. el laboratorio) siguen disponibles.
     await loadExtensions(store.get(EXT_CACHE_KEY, []));
+    if (mine !== loadId) return;
     const offlineOwner = extensions.find((m) => m.mountOffline);
     if (offlineOwner) {
       await offlineOwner.mountOffline(extApi, load);
@@ -265,6 +277,8 @@ async function load() {
     }
     if (routeExtension(decodeURIComponent(location.hash.slice(1)))) return;
     render(h('div', { class: 'status' }, h('p', {}, t.loadError), h('button', { class: 'btn', type: 'button', onclick: load }, t.retry), extNodes('offlineLinks')));
+  } finally {
+    clearTimeout(slowTimer);
   }
 }
 
@@ -278,11 +292,12 @@ function applyTheme(course) {
 
 // ---------- layout ----------
 function render(main) {
-  root.replaceChildren(
+  // replaceChildren convierte null en el texto «null»: solo paso nodos reales.
+  root.replaceChildren(...[
     h('a', { class: 'skip-link', href: '#main' }, t.skip),
     data ? sidebar() : null,
     h('main', { id: 'main', class: 'main', tabindex: '-1' }, main),
-  );
+  ].filter(Boolean));
 }
 
 function sidebar() {

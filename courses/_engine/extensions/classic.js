@@ -3,10 +3,12 @@
 // Los textos propios del curso vienen de `look` en course.yaml. Contenido siempre escapado con esc().
 // Generado a partir del frontend antiguo; el estado del laboratorio y del promemoria se guarda en este dispositivo.
 const V = new URL(import.meta.url).search; // ?v= del motor (evita cachés antiguas)
-const { mountPcLab, labProgress } = await import(`./pc-lab.js${V}`);
-const attestato = await import(`./attestato.js${V}`);
-const panel = await import(`./docente-panel.js${V}`);
-const { newLab, openFolder, addFolder, rename, cut, paste, tasks, restoreLab, goUp } = await import(`./file-lab.js${V}`);
+// Solo lo ligero se carga antes de mostrar la portada. El PC virtual (~400 KB, ~15 módulos) y el panel docente
+// se descargan cuando se abren (ver «carga diferida» más abajo), para que el aula aparezca rápido.
+const [attestato, { newLab, openFolder, addFolder, rename, cut, paste, tasks, restoreLab, goUp }] = await Promise.all([
+  import(`./attestato.js${V}`),
+  import(`./file-lab.js${V}`),
+]);
 
 const paths = {
   home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
@@ -46,6 +48,35 @@ let content, look = {}, current = { page: 'home' }, step = 0, toastTimer, main;
 let lab, labForm = null, labMessage = '', previewId = null, labMode = 'guided', largeText = false;
 const attempts = new Map();
 let labKey, memoKey, textKey, labKind = 'files';
+
+// ---------- carga diferida (PC virtual y panel docente) ----------
+let PC = null, PANEL = null, loadTries = 0;
+const lazyMods = {};
+function lazyModule(name) {
+  return (lazyMods[name] ??= import(`./${name}.js${V}${loadTries ? `${V ? '&' : '?'}r=${loadTries}` : ''}`).catch((e) => { delete lazyMods[name]; loadTries++; throw e; }));
+}
+function lazyCss(id, file) {
+  let link = document.getElementById(id);
+  if (!link) { link = document.createElement('link'); link.id = id; link.rel = 'stylesheet'; link.href = new URL(`./${file}${V}`, import.meta.url).href; document.head.append(link); }
+  if (link.sheet) return Promise.resolve();
+  return new Promise((ok) => { link.addEventListener('load', ok, { once: true }); link.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); });
+}
+const loadPc = () => Promise.all([lazyModule('pc-lab'), lazyCss('pc-lab-css', 'pc-lab.css')]).then(([m]) => (PC = m));
+const loadPanel = () => Promise.all([lazyModule('docente-panel'), lazyCss('docente-panel-css', 'docente-panel.css')]).then(([m]) => (PANEL = m));
+const PANEL_TABS = ['panoramica', 'iscritti', 'avanzamento', 'attestati', 'lezioni', 'materiali']; // = TAB_IDS de docente-panel.js (hay test)
+const parseAdminTab = (hash) => { const m = /^docente(?:\/([a-z]+))?$/.exec(hash); return m ? (PANEL_TABS.includes(m[1]) ? m[1] : 'panoramica') : null; };
+/** Resumen del laboratorio: exacto con el PC cargado; antes, el último guardado en este dispositivo (se actualiza al cargarlo). */
+function labProgress(value) {
+  const key = `${labKey}-sum`;
+  if (PC) { const r = PC.labProgress(value); storage.set(key, r); return r; }
+  return storage.get(key, null) ?? { done: 0, total: 11, complete: false };
+}
+/** Aviso con botón «Riprova» dentro de la página, cuando una parte no se puede descargar. */
+function lazyBox(target, what, retry) {
+  target.innerHTML = `<div class="objective-box" role="alert"><h1>Non riesco a caricare ${what}.</h1><p>La connessione è lenta o non c’è. Controlla internet e riprova: il tuo lavoro salvato su questo dispositivo non è stato toccato.</p><button class="btn btn-primary" type="button">Riprova</button></div>`;
+  target.querySelector('button').addEventListener('click', retry);
+}
+const loadingBox = (text) => `<div class="objective-box" role="status"><p>${text}</p></div>`;
 
 const assetUrl = (name) => A.apiUrl(`/api/courses/${encodeURIComponent(A.slug)}/assets/${encodeURIComponent(name)}`);
 const availableLesson = (id) => content.lessons.find((l) => l.id === id);
@@ -245,7 +276,7 @@ function adminPage() {
     lessons: `<section class="admin-section"><h2>Lezioni disponibili</h2><p class="intro">Puoi aprire e chiudere ogni lezione quando vuoi, anche non in ordine. I materiali delle lezioni chiuse rimangono nascosti ai partecipanti.</p><div class="admin-lessons">${content.lessons.map((l) => `<div class="admin-lesson"><span class="nav-num">${String(l.id).padStart(2, '0')}</span><div><strong>${esc(l.title)}</strong><span>${open.has(l.id) ? 'Aperta ai partecipanti' : 'Chiusa'}</span></div>${open.has(l.id) ? `<button class="btn btn-quiet" type="button" data-toggle="${l.id}" aria-label="Chiudi la lezione ${l.id}">Chiudi lezione ${l.id}</button>` : `<button class="btn btn-primary" type="button" data-toggle="${l.id}" aria-label="Apri la lezione ${l.id}">Apri lezione ${l.id}</button>`}</div>`).join('')}</div><p class="storage-note">Le pagine già aperte si aggiornano al ricaricamento. Chiudere una lezione non elimina le copie dei materiali già scaricate.</p></section>`,
     zoom: `<section class="admin-section"><h2>Il collegamento alla lezione online</h2><p class="intro">Incolla il link di partecipazione della riunione. Lo stesso pulsante sarà disponibile nella pagina iniziale e nell’aiuto.</p><form id="zoom-form"><label class="form-label" for="zoom-url">Collegamento della lezione</label><input type="url" class="form-field" id="zoom-url" maxlength="2048" placeholder="https://…" value="${esc(s.meetingUrl || '')}"><p class="field-hint">Puoi lasciare il campo vuoto finché la riunione non è pronta.</p><button class="btn btn-primary" type="submit">Salva collegamento</button></form></section>`,
   };
-  return panel.renderPanel({ A, content, esc, icon, sections, notify, rerender: () => route(true) }, current.tab || 'panoramica') + msg;
+  return PANEL.renderPanel({ A, content, esc, icon, sections, notify, rerender: () => route(true) }, current.tab || 'panoramica') + msg;
 }
 async function saveAdmin(released, meetingUrl) {
   const buttons = main.querySelectorAll('button');
@@ -273,7 +304,7 @@ function parseRoute() {
   if (hash === 'attestato' && !certOff) return { page: 'certificate' };
   if (hash === 'laboratorio' && A.hasLab) return { page: 'lab' };
   if (hash === 'pc-lab' && A.hasLab && labKind === 'sheet') return { page: 'pclab' };
-  const adminTab = panel.parseTab(hash);
+  const adminTab = parseAdminTab(hash);
   if (adminTab) return { page: 'admin', tab: adminTab };
   if (hash === 'presentazione') return { page: 'slides' };
   const byKey = hash.match(/^lezione\/(.+)$/); // enlaces del motor básico: #lezione/<id>
@@ -284,8 +315,14 @@ function parseRoute() {
 function mountPcPage() {
   document.body.classList.toggle('pc-standalone', current.page === 'pclab');
   if (current.page !== 'pclab') return;
-  const closeWin = () => { window.close(); setTimeout(() => { location.hash = '#laboratorio'; }, 150); };
-  mountPcLab(document.getElementById('sheet-root'), { storage, key: labKey + '-sheet', standalone: true, onClose: closeWin });
+  const mine = current, host = document.getElementById('sheet-root');
+  host.innerHTML = loadingBox('Caricamento del computer virtuale…');
+  loadPc().then(() => {
+    if (current !== mine || !host.isConnected) return;
+    host.innerHTML = '';
+    const closeWin = () => { window.close(); setTimeout(() => { location.hash = '#laboratorio'; }, 150); };
+    PC.mountPcLab(host, { storage, key: labKey + '-sheet', standalone: true, onClose: closeWin });
+  }).catch(() => { if (current === mine && host.isConnected) lazyBox(host, 'il computer virtuale', mountPcPage); });
 }
 function route(isFirst = false) {
   const previous = current;
@@ -293,10 +330,16 @@ function route(isFirst = false) {
   if (previous.id !== current.id) step = 0;
   renderNavigation();
   const lessonPage = () => (availableLesson(current.id) ? lesson(availableLesson(current.id)) : '<div class="objective-box"><h1>Un passo alla volta.</h1><p>Questa lezione non è ancora disponibile. Il docente la aprirà durante il corso.</p><a class="btn btn-primary" href="#home">Torna al corso</a></div>');
+  if (current.page === 'admin' && content.canManage && !PANEL) {
+    const mine = current;
+    main.innerHTML = loadingBox('Caricamento del pannello docente…');
+    loadPanel().then(() => { if (current === mine) route(true); }).catch(() => { if (current === mine) lazyBox(main, 'il pannello docente', () => route(true)); });
+    return;
+  }
   main.innerHTML = current.page === 'pclab' ? '<div id="sheet-root"></div>' : current.page === 'lab' ? labPage() : current.page === 'help' ? help() : current.page === 'materials' ? materialsPage() : current.page === 'certificate' ? certificatePage() : current.page === 'admin' ? adminPage() : current.page === 'slides' ? slidesPage() : current.page === 'lesson' ? lessonPage() : home();
   mountPcPage();
   scheduleSync();
-  if (current.page === 'admin' && content.canManage) panel.hydrate({ A, content, esc, icon, notify, rerender: () => route(true) }, current.tab);
+  if (current.page === 'admin' && content.canManage) PANEL.hydrate({ A, content, esc, icon, notify, rerender: () => route(true) }, current.tab);
   if (current.page === 'certificate') { bindCertificate(); refreshCertificate(); }
   const names = { certificate: 'Il tuo attestato', lab: look.lab_nav || 'Laboratorio PC', help: 'Hai bisogno di aiuto?', materials: 'Materiali e PDF', admin: 'Area docente', slides: 'Materiale per la presentazione' };
   document.title = `${current.page === 'lesson' ? `Lezione ${current.id} · ${availableLesson(current.id)?.shortTitle || 'Lezione non disponibile'}` : names[current.page] || content.raw.course.title} · ${content.raw.course.organization || content.raw.course.title}`;
@@ -640,16 +683,6 @@ function boot(api) {
     link.id = 'sheet-lab-css'; link.rel = 'stylesheet'; link.href = new URL(`./sheet-lab.css${V}`, import.meta.url).href;
     document.head.append(link);
   }
-  if (!document.getElementById('docente-panel-css')) {
-    const link = document.createElement('link');
-    link.id = 'docente-panel-css'; link.rel = 'stylesheet'; link.href = new URL(`./docente-panel.css${V}`, import.meta.url).href;
-    document.head.append(link);
-  }
-  if (!document.getElementById('pc-lab-css')) {
-    const link = document.createElement('link');
-    link.id = 'pc-lab-css'; link.rel = 'stylesheet'; link.href = new URL(`./pc-lab.css${V}`, import.meta.url).href;
-    document.head.append(link);
-  }
 }
 
 let wired = false;
@@ -660,6 +693,10 @@ export async function mount(api) {
   shell();
   if (!wired) { wired = true; wire(); }
   route(true);
+  // Quien ya tiene trabajo en el PC virtual y aún no tiene resumen guardado: lo calculo en segundo plano y repinto si hace falta.
+  if (labKind === 'sheet' && storage.get(labKey + '-sheet', null) && !storage.get(`${labKey}-sum`, null)) {
+    loadPc().then(() => { if (['home', 'lab', 'certificate'].includes(current.page)) route(true); }).catch(() => {});
+  }
 }
 export async function mountOffline(api, retry) {
   boot(api);
