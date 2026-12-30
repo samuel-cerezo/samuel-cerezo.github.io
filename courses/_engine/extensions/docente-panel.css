@@ -116,3 +116,6 @@
   .dp-table td:first-child{min-width:0;justify-content:flex-start;text-align:left}.dp-table td:first-child::before{display:none}
   .dp-table .dp-actions{justify-content:flex-end}.dp-table .dp-actions::before{display:none}
 }
+.dp-off{background:#f6f6f2;border-style:dashed}.dp-off p{margin:0}.dp-off h2{color:#5d6b61}
+.dp-kpi.dp-off .dp-kpi-icon{background:#ececE6;color:#7a857e}.dp-kpi.dp-off{background:#f6f6f2;border-style:dashed}
+.dp-kpi.dp-off strong{font-size:21px;line-height:1.2}
