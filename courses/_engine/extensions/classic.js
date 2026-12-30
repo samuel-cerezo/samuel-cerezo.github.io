@@ -5,6 +5,7 @@
 const V = new URL(import.meta.url).search; // ?v= del motor (evita cachés antiguas)
 const { mountPcLab, labProgress } = await import(`./pc-lab.js${V}`);
 const attestato = await import(`./attestato.js${V}`);
+const panel = await import(`./docente-panel.js${V}`);
 const { newLab, openFolder, addFolder, rename, cut, paste, tasks, restoreLab, goUp } = await import(`./file-lab.js${V}`);
 
 const paths = {
@@ -239,7 +240,12 @@ function adminPage() {
     return `<div class="help-intro"><p class="eyebrow">AREA DOCENTE</p><h1>Uno spazio riservato.</h1><p>Il corso è pubblico e si può consultare senza registrazione. Inserisci il codice di Google Authenticator per gestire l’apertura delle lezioni e il collegamento alla lezione online.</p></div><section class="admin-section"><form id="login-form"><label class="form-label" for="otp">Codice di Google Authenticator (6 cifre)</label><input class="form-field" id="otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="123 456"><button class="btn btn-primary" type="submit">Entra</button>${msg}</form></section><p><a class="btn btn-secondary" href="#home">Torna al corso</a></p>`;
   }
   const s = content.state, open = new Set(s.released || []);
-  return `<a class="breadcrumb" href="#home">${icon('back')} Vedi il corso come partecipante</a><div class="help-intro"><p class="eyebrow">AREA DOCENTE</p><h1>Un incontro<br>alla volta.</h1><p>Decidi quali lezioni mostrare e inserisci il collegamento alla lezione online. Le modifiche valgono per tutti i partecipanti.</p><div class="teacher-session"><span>${icon('check')} Accesso docente attivo</span><a href="#docente" data-action="logout">Esci dall’area docente</a></div></div><section class="admin-section"><h2>Materiale per la presentazione</h2><p class="intro">Diapositive con note, guida del docente, esercizi e soluzioni, organizzati per incontro.</p><a class="btn btn-primary" href="#presentazione">${icon('computer')} Apri il materiale per la presentazione</a></section><section class="admin-section"><h2>Lezioni disponibili</h2><p class="intro">Puoi aprire e chiudere ogni lezione quando vuoi, anche non in ordine. I materiali delle lezioni chiuse rimangono nascosti ai partecipanti.</p><div class="admin-lessons">${content.lessons.map((l) => `<div class="admin-lesson"><span class="nav-num">${String(l.id).padStart(2, '0')}</span><div><strong>${esc(l.title)}</strong><span>${open.has(l.id) ? 'Aperta ai partecipanti' : 'Chiusa'}</span></div>${open.has(l.id) ? `<button class="btn btn-quiet" type="button" data-toggle="${l.id}" aria-label="Chiudi la lezione ${l.id}">Chiudi lezione ${l.id}</button>` : `<button class="btn btn-primary" type="button" data-toggle="${l.id}" aria-label="Apri la lezione ${l.id}">Apri lezione ${l.id}</button>`}</div>`).join('')}</div><p class="storage-note">Le pagine già aperte si aggiornano al ricaricamento. Chiudere una lezione non elimina le copie dei materiali già scaricate.</p></section><section class="admin-section"><h2>Il collegamento alla lezione online</h2><p class="intro">Incolla il link di partecipazione della riunione. Lo stesso pulsante sarà disponibile nella pagina iniziale e nell’aiuto.</p><form id="zoom-form"><label class="form-label" for="zoom-url">Collegamento della lezione</label><input type="url" class="form-field" id="zoom-url" maxlength="2048" placeholder="https://…" value="${esc(s.meetingUrl || '')}"><p class="field-hint">Puoi lasciare il campo vuoto finché la riunione non è pronta.</p><button class="btn btn-primary" type="submit">Salva collegamento</button></form></section>${msg}`;
+  const sections = {
+    materials: `<section class="admin-section"><h2>Materiale per la presentazione</h2><p class="intro">Diapositive con note, guida del docente, esercizi e soluzioni, organizzati per incontro.</p><a class="btn btn-primary" href="#presentazione">${icon('computer')} Apri il materiale per la presentazione</a></section>`,
+    lessons: `<section class="admin-section"><h2>Lezioni disponibili</h2><p class="intro">Puoi aprire e chiudere ogni lezione quando vuoi, anche non in ordine. I materiali delle lezioni chiuse rimangono nascosti ai partecipanti.</p><div class="admin-lessons">${content.lessons.map((l) => `<div class="admin-lesson"><span class="nav-num">${String(l.id).padStart(2, '0')}</span><div><strong>${esc(l.title)}</strong><span>${open.has(l.id) ? 'Aperta ai partecipanti' : 'Chiusa'}</span></div>${open.has(l.id) ? `<button class="btn btn-quiet" type="button" data-toggle="${l.id}" aria-label="Chiudi la lezione ${l.id}">Chiudi lezione ${l.id}</button>` : `<button class="btn btn-primary" type="button" data-toggle="${l.id}" aria-label="Apri la lezione ${l.id}">Apri lezione ${l.id}</button>`}</div>`).join('')}</div><p class="storage-note">Le pagine già aperte si aggiornano al ricaricamento. Chiudere una lezione non elimina le copie dei materiali già scaricate.</p></section>`,
+    zoom: `<section class="admin-section"><h2>Il collegamento alla lezione online</h2><p class="intro">Incolla il link di partecipazione della riunione. Lo stesso pulsante sarà disponibile nella pagina iniziale e nell’aiuto.</p><form id="zoom-form"><label class="form-label" for="zoom-url">Collegamento della lezione</label><input type="url" class="form-field" id="zoom-url" maxlength="2048" placeholder="https://…" value="${esc(s.meetingUrl || '')}"><p class="field-hint">Puoi lasciare il campo vuoto finché la riunione non è pronta.</p><button class="btn btn-primary" type="submit">Salva collegamento</button></form></section>`,
+  };
+  return panel.renderPanel({ A, content, esc, icon, sections, notify, rerender: () => route(true) }, current.tab || 'panoramica') + msg;
 }
 async function saveAdmin(released, meetingUrl) {
   const buttons = main.querySelectorAll('button');
@@ -266,7 +272,8 @@ function parseRoute() {
   if (hash === 'attestato') return { page: 'certificate' };
   if (hash === 'laboratorio' && A.hasLab) return { page: 'lab' };
   if (hash === 'pc-lab' && A.hasLab && labKind === 'sheet') return { page: 'pclab' };
-  if (hash === 'docente') return { page: 'admin' };
+  const adminTab = panel.parseTab(hash);
+  if (adminTab) return { page: 'admin', tab: adminTab };
   if (hash === 'presentazione') return { page: 'slides' };
   const byKey = hash.match(/^lezione\/(.+)$/); // enlaces del motor básico: #lezione/<id>
   if (byKey) { const l = content.lessons.find((x) => x.key === byKey[1]); if (l) return { page: 'lesson', id: l.id, tab: 'guida' }; }
@@ -287,6 +294,7 @@ function route(isFirst = false) {
   const lessonPage = () => (availableLesson(current.id) ? lesson(availableLesson(current.id)) : '<div class="objective-box"><h1>Un passo alla volta.</h1><p>Questa lezione non è ancora disponibile. Il docente la aprirà durante il corso.</p><a class="btn btn-primary" href="#home">Torna al corso</a></div>');
   main.innerHTML = current.page === 'pclab' ? '<div id="sheet-root"></div>' : current.page === 'lab' ? labPage() : current.page === 'help' ? help() : current.page === 'materials' ? materialsPage() : current.page === 'certificate' ? certificatePage() : current.page === 'admin' ? adminPage() : current.page === 'slides' ? slidesPage() : current.page === 'lesson' ? lessonPage() : home();
   mountPcPage();
+  if (current.page === 'admin' && content.canManage) panel.hydrate({ A, content, esc, icon, notify, rerender: () => route(true) }, current.tab);
   if (current.page === 'certificate') { bindCertificate(); refreshCertificate(); }
   const names = { certificate: 'Il tuo attestato', lab: look.lab_nav || 'Laboratorio PC', help: 'Hai bisogno di aiuto?', materials: 'Materiali e PDF', admin: 'Area docente', slides: 'Materiale per la presentazione' };
   document.title = `${current.page === 'lesson' ? `Lezione ${current.id} · ${availableLesson(current.id)?.shortTitle || 'Lezione non disponibile'}` : names[current.page] || content.raw.course.title} · ${content.raw.course.organization || content.raw.course.title}`;
@@ -585,6 +593,11 @@ function boot(api) {
   if (!document.getElementById('sheet-lab-css')) {
     const link = document.createElement('link');
     link.id = 'sheet-lab-css'; link.rel = 'stylesheet'; link.href = new URL(`./sheet-lab.css${V}`, import.meta.url).href;
+    document.head.append(link);
+  }
+  if (!document.getElementById('docente-panel-css')) {
+    const link = document.createElement('link');
+    link.id = 'docente-panel-css'; link.rel = 'stylesheet'; link.href = new URL(`./docente-panel.css${V}`, import.meta.url).href;
     document.head.append(link);
   }
   if (!document.getElementById('pc-lab-css')) {
