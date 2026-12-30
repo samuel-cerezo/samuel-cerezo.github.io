@@ -119,3 +119,8 @@
 .dp-off{background:#f6f6f2;border-style:dashed}.dp-off p{margin:0}.dp-off h2{color:#5d6b61}
 .dp-kpi.dp-off .dp-kpi-icon{background:#ececE6;color:#7a857e}.dp-kpi.dp-off{background:#f6f6f2;border-style:dashed}
 .dp-kpi.dp-off strong{font-size:21px;line-height:1.2}
+
+.dp-pill-state{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;background:#f1ecdc;color:#7b6420;border-radius:99px;padding:4px 13px}.dp-pill-state i{width:9px;height:9px;border-radius:50%;background:#c9a24a}.dp-pill-state.is-open{background:#dcefe3;color:#25663f}.dp-pill-state.is-open i{background:#3f9d63}
+.dp-linkrow input{margin:0;font-size:16px}.dp-linkbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.dp-linkbtns .btn{width:auto;min-height:44px}
+.dp-body>.dp-enroll+.dp-card{margin-top:16px}.dp-grid>.dp-wide>.dp-enroll{margin:0}
+@media(max-width:640px){.dp-linkbtns .btn{flex:1 1 100%}}
