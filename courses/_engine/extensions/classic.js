@@ -171,7 +171,7 @@ function home() {
   const n = doneCount(), tot = total(), hero = look.hero || {};
   return `<section class="hero" aria-labelledby="home-title"><div><p class="eyebrow">${esc(hero.eyebrow || 'IL TUO PERCORSO COMINCIA QUI')}</p><h1 id="home-title">${br(hero.title || content.raw.course.title)}</h1><p class="intro">${esc(hero.intro || content.raw.course.description || '')}</p>${zoomEntry('hero-join')}<div class="course-facts">${(look.facts || []).map((f) => `<span>${icon(f.icon)} ${esc(f.text)}</span>`).join('')}</div></div>${(look.hero?.art==='sheet'?sheetArt():heroArt())}</section>
  <section class="progress-panel" aria-label="I tuoi progressi"><div class="progress-copy"><strong>${n === 0 ? 'Ogni passo conta.' : n === tot ? 'Hai completato il percorso!' : 'Stai facendo progressi.'}</strong><span>${content.lessons.length} ${content.lessons.length === 1 ? 'lezione disponibile' : 'lezioni disponibili'} di ${tot}</span></div><div class="progress-right"><div class="progress-track" role="progressbar" aria-label="Lezioni segnate come completate" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${tot}"><div class="progress-fill" style="width:${tot ? Math.round((n / tot) * 100) : 0}%"></div></div><span class="progress-amount">${n} di ${tot} completate</span></div></section>
- <section aria-labelledby="lessons-title"><div class="section-heading"><h2 id="lessons-title">Le lezioni, in ordine</h2><span>Un argomento alla volta</span></div>${roadmap()}<div class="lessons-grid ${content.lessons.length === 1 ? 'single' : ''}">${content.lessons.map((l) => `<article class="lesson-card lesson-theme-${themeOf(l)} ${l.id === 1 ? 'featured' : ''}"><div class="card-top"><span class="lesson-icon ${esc(l.color)}">${icon(l.icon)}</span><div class="lesson-meta">LEZIONE ${String(l.id).padStart(2, '0')} <span></span> ${l.date ? esc(l.date.toUpperCase()) : '2 ORE'}</div></div><h3><span class="lesson-title-number">${l.id}.</span> ${esc(l.title)}</h3><p>${esc(l.description)}</p><div class="card-bottom"><span class="card-state">${isDone(l.id) ? icon('check') + ' Completata' : 'Disponibile'}</span><a class="card-action" href="#lezione-${l.id}" aria-label="Apri la lezione ${l.id}: ${esc(l.title)}">Apri la lezione ${icon('arrow')}</a></div></article>`).join('')}</div>${content.lessons.length === 0 ? '<div class="objective-box"><p>Le lezioni compariranno qui quando il docente le renderà disponibili.</p></div>' : ''}${content.lessons.length < tot ? '<p class="release-note">Le altre lezioni appariranno qui quando le affronteremo insieme. Quelle già aperte restano disponibili per ripassare.</p>' : ''}</section>
+ ${studentNotice()}<section aria-labelledby="lessons-title"><div class="section-heading"><h2 id="lessons-title">Le lezioni, in ordine</h2><span>Un argomento alla volta</span></div>${roadmap()}<div class="lessons-grid ${content.lessons.length === 1 ? 'single' : ''}">${content.lessons.map((l) => `<article class="lesson-card lesson-theme-${themeOf(l)} ${l.id === 1 ? 'featured' : ''}"><div class="card-top"><span class="lesson-icon ${esc(l.color)}">${icon(l.icon)}</span><div class="lesson-meta">LEZIONE ${String(l.id).padStart(2, '0')} <span></span> ${l.date ? esc(l.date.toUpperCase()) : '2 ORE'}</div></div><h3><span class="lesson-title-number">${l.id}.</span> ${esc(l.title)}</h3><p>${esc(l.description)}</p><div class="card-bottom"><span class="card-state">${isDone(l.id) ? icon('check') + ' Completata' : 'Disponibile'}</span><a class="card-action" href="#lezione-${l.id}" aria-label="Apri la lezione ${l.id}: ${esc(l.title)}">Apri la lezione ${icon('arrow')}</a></div></article>`).join('')}</div>${content.lessons.length === 0 ? '<div class="objective-box"><p>Le lezioni compariranno qui quando il docente le renderà disponibili.</p></div>' : ''}${content.lessons.length < tot ? '<p class="release-note">Le altre lezioni appariranno qui quando le affronteremo insieme. Quelle già aperte restano disponibili per ripassare.</p>' : ''}</section>
  ${certificateTeaser()}
  <aside class="bottom-note">${icon('folder')}<div><strong>Porta i materiali con te.</strong><p>Scarica le schede PDF sul PC per rileggerle o stamparle quando vuoi.</p></div><a href="#materiali">Apri i materiali</a></aside>
 `;
@@ -294,6 +294,7 @@ function route(isFirst = false) {
   const lessonPage = () => (availableLesson(current.id) ? lesson(availableLesson(current.id)) : '<div class="objective-box"><h1>Un passo alla volta.</h1><p>Questa lezione non è ancora disponibile. Il docente la aprirà durante il corso.</p><a class="btn btn-primary" href="#home">Torna al corso</a></div>');
   main.innerHTML = current.page === 'pclab' ? '<div id="sheet-root"></div>' : current.page === 'lab' ? labPage() : current.page === 'help' ? help() : current.page === 'materials' ? materialsPage() : current.page === 'certificate' ? certificatePage() : current.page === 'admin' ? adminPage() : current.page === 'slides' ? slidesPage() : current.page === 'lesson' ? lessonPage() : home();
   mountPcPage();
+  scheduleSync();
   if (current.page === 'admin' && content.canManage) panel.hydrate({ A, content, esc, icon, notify, rerender: () => route(true) }, current.tab);
   if (current.page === 'certificate') { bindCertificate(); refreshCertificate(); }
   const names = { certificate: 'Il tuo attestato', lab: look.lab_nav || 'Laboratorio PC', help: 'Hai bisogno di aiuto?', materials: 'Materiali e PDF', admin: 'Area docente', slides: 'Materiale per la presentazione' };
@@ -308,6 +309,47 @@ function refreshGuide(focusSelector) {
   const l = availableLesson(current.id);
   document.getElementById('lesson-panel').innerHTML = guide(l);
   if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
+}
+
+// ---------- seguimiento individual (solo con el enlace personal y si el docente lo activó) ----------
+// El enlace es <aula>#iscritto/<código>. El código se guarda en este navegador y el hash se borra de la barra de direcciones.
+// Sin enlace, o con el seguimiento apagado en el servidor, no se envía nada.
+const STUDENT_RE = /^[a-f0-9]{24}\.[A-Za-z0-9_-]{16,64}$/;
+let trackingOn = null, lastSent = '', syncTimer;
+const studentKey = () => `pdf2course:${A.slug}:student`;
+function captureStudentLink() {
+  const m = /^#iscritto\/([^/?#]+)$/.exec(location.hash);
+  if (!m) return;
+  const code = decodeURIComponent(m[1]);
+  if (STUDENT_RE.test(code)) storage.set(studentKey(), code);
+  history.replaceState(null, '', location.pathname + location.search + '#home');
+}
+const studentCode = () => { const c = storage.get(studentKey(), null); return typeof c === 'string' && STUDENT_RE.test(c) ? c : null; };
+function progressSnapshot() {
+  const p = A.progress();
+  const lab = labKind === 'sheet' ? labProgress(storage.get(labKey + '-sheet', null)) : (() => { const t = tasks(lab); return { done: t.filter((x) => x.done).length, total: t.length, complete: t.every((x) => x.done) }; })();
+  return { done: Object.fromEntries(Object.entries(p.done || {}).filter(([, v]) => v === true)), quiz: p.quiz || {}, lab: { done: lab.done, total: lab.total, complete: Boolean(lab.complete) } };
+}
+async function syncProgress(force = false) {
+  const code = studentCode();
+  if (!code || !A || current.page === 'pclab') return;
+  try {
+    if (trackingOn === null) { const r = await A.api(`/api/courses/${encodeURIComponent(A.slug)}/enrollment`, { auth: false }); trackingOn = Boolean(r.ok && r.json?.tracking); if (trackingOn && current.page === 'home') route(true); }
+    if (!trackingOn) return;
+    const progress = progressSnapshot();
+    const text = JSON.stringify(progress);
+    if (!force && text === lastSent) return;
+    const r = await A.api(`/api/courses/${encodeURIComponent(A.slug)}/progress`, { method: 'POST', auth: false, body: { code, progress } });
+    if (r.ok) lastSent = text;
+    else if (r.status === 401 || r.status === 404) storage.set(studentKey(), null); // código no válido o inscripción borrada
+    else if (r.status === 429) { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncProgress(), 6000); }
+    else if (r.status === 403) trackingOn = null; // apagado: se vuelve a preguntar más tarde
+  } catch { /* sin red: se reintenta en el próximo cambio */ }
+}
+function scheduleSync() { if (!studentCode()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncProgress(), 2500); }
+function studentNotice() {
+  if (!trackingOn || !studentCode()) return '';
+  return `<p class="release-note tracking-note">${icon('shield')} Stai usando il tuo link personale: il docente può vedere a che punto sei e i risultati dei quiz, per aiutarti meglio. Dati e informativa: scrivi a uilfpluccaformazione@gmail.com.</p>`;
 }
 
 // ---------- laboratorio y repaso (del diseño original) ----------
@@ -331,7 +373,7 @@ function recordQuiz(lesson, a) {
   if (!qs.length || qs.some((_, i) => !Number.isInteger(a.answers[i]))) return; // solo cuenta con todas las preguntas contestadas
   const r = gradeQuiz(qs, a.answers);
   const p = A.progress();
-  (p.quiz ??= {})[lesson.key] = { score: r.score, total: r.total, at: Date.now() };
+  (p.quiz ??= {})[lesson.key] = { score: r.score, total: r.total, wrong: r.items.map((it, i) => (it.ok ? -1 : i)).filter((i) => i >= 0), at: Date.now() };
   A.saveProgress();
 }
 const quizIsDone = (l) => Boolean(A.progress().quiz?.[l.key]);
@@ -459,6 +501,7 @@ const onPage = (type, fn) => document.addEventListener(type, (e) => { if (!e.com
 function wire() {
   const refresh = () => { if (document.hidden || !content || current.page === 'pclab' || labKind !== 'sheet') return; if (['lab', 'home', 'certificate'].includes(current.page) && !document.activeElement?.closest?.('form,input,textarea')) route(true); };
   window.addEventListener('storage', (e) => { if (e.key === labKey + '-sheet') refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) syncProgress(); });
   document.addEventListener('visibilitychange', refresh); window.addEventListener('focus', refresh);
   onPage('click', (e) => {
     if (e.target.closest('#menu-toggle')) { const open = document.body.classList.toggle('nav-open'); document.getElementById('menu-toggle').setAttribute('aria-expanded', String(open)); return; }
@@ -610,6 +653,7 @@ function boot(api) {
 let wired = false;
 export async function mount(api) {
   boot(api);
+  captureStudentLink();
   adapt(api.data);
   shell();
   if (!wired) { wired = true; wire(); }

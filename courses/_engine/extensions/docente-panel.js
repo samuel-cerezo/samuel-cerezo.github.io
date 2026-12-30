@@ -6,6 +6,7 @@
 const TABS = [
   { id: 'panoramica', label: 'Panoramica', icon: 'home' },
   { id: 'iscritti', label: 'Iscritti', icon: 'book' },
+  { id: 'avanzamento', label: 'Avanzamento', icon: 'spark' },
   { id: 'attestati', label: 'Attestati', icon: 'check' },
   { id: 'lezioni', label: 'Lezioni e Zoom', icon: 'video' },
   { id: 'materiali', label: 'Materiali', icon: 'computer' },
@@ -13,7 +14,7 @@ const TABS = [
 export const TAB_IDS = TABS.map((t) => t.id);
 
 // Estado en memoria (se pierde al recargar la página; no se escribe en localStorage).
-const S = { slug: null, enroll: null, certs: null, loading: false, error: null, q: '', filter: 'all', loadedAt: 0 };
+const S = { slug: null, enroll: null, certs: null, progress: {}, loading: false, error: null, q: '', filter: 'all', loadedAt: 0 };
 
 const fmtDate = (iso, withTime = false) => {
   const d = new Date(iso);
@@ -39,11 +40,12 @@ async function loadData(ctx) {
   S.loading = true;
   try {
     const base = `/api/courses/${encodeURIComponent(A.slug)}`;
-    const [e, c] = await Promise.all([A.api(`${base}/enrollments`), A.api(`${base}/certificates`)]);
+    const [e, c, pr] = await Promise.all([A.api(`${base}/enrollments`), A.api(`${base}/certificates`), A.api(`${base}/progress`)]);
     if (e.status === 401 || c.status === 401) throw new Error('Sessione scaduta: esci e accedi di nuovo con il codice.');
     if (!e.ok || !c.ok) throw new Error('Non riesco a leggere i dati. Riprova tra poco.');
     S.enroll = e.json;
     S.certs = c.json.items;
+    S.progress = pr.ok ? pr.json.items ?? {} : {};
     S.error = null;
   } catch (err) {
     S.error = err?.message || 'Non riesco a leggere i dati.';
@@ -108,7 +110,7 @@ function overview(ctx) {
     <section class="dp-card"><h2>Iscrizioni, ultimi 14 giorni</h2>${S.enroll ? barChart(items) : '<p class="dp-empty">Caricamento…</p>'}</section>
     <section class="dp-card dp-wide"><h2>Percorso del corso</h2><p class="dp-sub">Le lezioni aperte sono visibili ai partecipanti.</p>${roadmap}</section>
     <section class="dp-card dp-wide"><div class="dp-card-head"><h2>Ultime iscrizioni</h2><a href="#docente/iscritti">Vedi tutti ${icon('arrow')}</a></div>${recent.length ? `<ul class="dp-people">${recent.map((i) => `<li><span class="dp-avatar ${i.uilMember ? 'is-uil' : ''}">${esc(initials(i.name))}</span><div><strong>${esc(i.name)}</strong><small>${esc(i.administration)} · ${esc(i.site)}</small></div><time>${fmtDate(i.createdAt)}</time></li>`).join('')}</ul>` : `<p class="dp-empty">${S.enroll ? 'Nessuna iscrizione per ora.' : 'Caricamento…'}</p>`}</section>
-    <section class="dp-card dp-wide dp-soon"><h2>Avanzamento e risultati dei quiz</h2><p>Qui vedrai fin dove è arrivato ogni partecipante e su quali argomenti ha più difficoltà. <strong>In preparazione:</strong> serve prima decidere come collegare ogni partecipante alla sua iscrizione.</p></section>
+    <section class="dp-card dp-wide ${S.enroll?.tracking ? '' : 'dp-soon'}"><div class="dp-card-head"><h2>Avanzamento dei partecipanti</h2><a href="#docente/avanzamento">${icon('arrow')} Apri</a></div>${S.enroll?.tracking ? `<p class="dp-sub">${Object.keys(S.progress).length} su ${items.length} partecipanti hanno aperto il loro link personale.</p>` : '<p>Il seguimento individuale non è attivo. Quando lo attivi vedrai fin dove è arrivato ciascuno e dove sbaglia di più nei quiz.</p>'}</section>
   </div>`;
 }
 
@@ -140,6 +142,62 @@ function enrolled(ctx) {
   </section>`;
 }
 
+// ---------- avanzamento por alumno ----------
+const personalLink = (code) => `${location.origin}${location.pathname}#iscritto/${code}`;
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+function studentStats(ctx, item) {
+  const p = S.progress[item.id];
+  const quizLessons = ctx.content.lessons.filter((l) => (l.quiz || []).length);
+  if (!p) return { p: null };
+  const done = Object.keys(p.done || {}).length;
+  const quizzes = Object.entries(p.quiz || {});
+  const score = quizzes.reduce((n, [, q]) => n + q.score, 0), tot = quizzes.reduce((n, [, q]) => n + q.total, 0);
+  return { p, done, quizDone: quizzes.length, quizTotal: quizLessons.length, quizPct: tot ? pct(score, tot) : null, lab: p.lab };
+}
+
+function difficulties(ctx) {
+  const out = [];
+  const people = Object.values(S.progress);
+  for (const l of ctx.content.lessons) {
+    (l.quiz || []).forEach((q, i) => {
+      const answered = people.filter((p) => p.quiz?.[l.key]);
+      if (!answered.length) return;
+      const wrong = answered.filter((p) => (p.quiz[l.key].wrong || []).includes(i)).length;
+      out.push({ lesson: l, n: i + 1, prompt: q.prompt, wrong, answered: answered.length, rate: wrong / answered.length });
+    });
+  }
+  return out.sort((a, b) => b.rate - a.rate || b.answered - a.answered);
+}
+
+function progressTab(ctx) {
+  const { esc, icon, content } = ctx;
+  if (!S.enroll) return '<section class="dp-card"><p class="dp-empty">Caricamento…</p></section>';
+  const on = S.enroll.tracking === true;
+  const items = S.enroll.items;
+  const withData = items.filter((i) => S.progress[i.id]).length;
+  const head = `<section class="dp-card dp-track ${on ? 'is-on' : ''}"><div class="dp-card-head"><div><h2>Seguimento individuale</h2><p class="dp-sub">${on ? `<strong>Attivo.</strong> I partecipanti che aprono il loro link personale inviano a che punto sono e i risultati dei quiz. ${withData} su ${items.length} hanno già aperto il link.` : '<strong>Non attivo.</strong> Nessun dato di avanzamento viene raccolto. Attivalo solo dopo aver aggiornato e pubblicato l’informativa sulla privacy.'}</p></div><button type="button" class="btn ${on ? 'btn-secondary' : 'btn-primary'}" data-dp-tracking="${on ? 'false' : 'true'}">${on ? 'Disattiva il seguimento' : 'Attiva il seguimento'}</button></div>
+    <p class="dp-note-inline">${icon('shield')} Chi entra nell’aula senza il link personale resta anonimo e non compare qui. Il link è personale: chi lo inoltra permette ad altri di entrare al posto del partecipante.</p></section>`;
+  const rows = items.map((i) => {
+    const st = studentStats(ctx, i);
+    const link = i.accessCode ? personalLink(i.accessCode) : '';
+    const text = `Ciao ${i.name.split(' ').slice(-1)[0] || ''}, ecco il tuo link personale per l’aula virtuale del corso «${content.raw.course.title}». Aprilo dal dispositivo che userai per seguire il corso e non condividerlo: ${link}`;
+    const wa = `https://wa.me/${String(i.phone).replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+    const mail = `mailto:${i.email}?subject=${encodeURIComponent('Il tuo link personale per il corso')}&body=${encodeURIComponent(text)}`;
+    const bar = (a, b, label) => `<div class="dp-meter" title="${esc(label)}"><span style="width:${pct(a, b)}%"></span></div>`;
+    const state = st.p ? `<div class="dp-prog-cell"><b>${st.done}/${content.total}</b> lezioni ${bar(st.done, content.total, 'Lezioni completate')}</div><div class="dp-prog-cell"><b>${st.quizDone}/${st.quizTotal}</b> quiz${st.quizPct === null ? '' : ` · media <b>${st.quizPct}%</b>`} ${bar(st.quizDone, st.quizTotal, 'Quiz fatti')}</div><div class="dp-prog-cell">Laboratorio: <b>${st.lab ? (st.lab.complete ? 'completato' : `${st.lab.done}/${st.lab.total}`) : '—'}</b></div><small>Ultima attività: ${fmtDate(st.p.updatedAt, true)}</small>` : `<span class="dp-muted-line">${on ? 'Non ha ancora aperto il link personale.' : 'Seguimento non attivo.'}</span>`;
+    return `<li class="dp-student"><div class="dp-student-who"><span class="dp-avatar ${i.uilMember ? 'is-uil' : ''}">${esc(initials(i.name))}</span><div><strong>${esc(i.name)}</strong><small>${esc(i.administration)}</small></div></div><div class="dp-student-prog">${state}</div><div class="dp-student-link"><button type="button" class="btn btn-secondary" data-dp-copy="${esc(link)}">Copia il link</button><a class="dp-chip-link" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><a class="dp-chip-link" href="${esc(mail)}">Mail</a></div></li>`;
+  }).join('');
+  const diff = difficulties(ctx).filter((d) => d.wrong > 0).slice(0, 6);
+  const lessonAvg = content.lessons.filter((l) => (l.quiz || []).length).map((l) => {
+    const qs = Object.values(S.progress).map((p) => p.quiz?.[l.key]).filter(Boolean);
+    return { l, n: qs.length, avg: qs.length ? pct(qs.reduce((a, q) => a + q.score, 0), qs.reduce((a, q) => a + q.total, 0)) : null };
+  });
+  const analysis = withData ? `<section class="dp-card"><h2>Dove si fa più fatica</h2><p class="dp-sub">Domande dei quiz sbagliate più spesso, sui partecipanti che hanno risposto.</p>${diff.length ? `<ol class="dp-hard">${diff.map((d) => `<li><div class="dp-hard-top"><strong>Lezione ${d.lesson.id} · domanda ${d.n}</strong><span>${d.wrong} su ${d.answered} hanno sbagliato</span></div><p>${esc(d.prompt)}</p><div class="dp-meter dp-meter-rose"><span style="width:${Math.round(d.rate * 100)}%"></span></div></li>`).join('')}</ol>` : `<p class="dp-empty">${icon('check')} Nessun errore registrato finora.</p>`}
+    <h3 class="dp-h3">Risultato medio per lezione</h3><div class="dp-avgs">${lessonAvg.map((a) => `<div class="dp-avg"><span>L${a.l.id}</span><div class="dp-meter"><span style="width:${a.avg ?? 0}%"></span></div><b>${a.avg === null ? '—' : `${a.avg}%`}</b><small>${a.n} ${a.n === 1 ? 'quiz' : 'quiz'}</small></div>`).join('')}</div></section>` : '';
+  return `${head}${analysis}<section class="dp-card"><h2>Partecipanti</h2><p class="dp-sub">Ogni partecipante ha un link personale. Mandaglielo tu (WhatsApp o mail): non parte nulla in automatico.</p>${items.length ? `<ul class="dp-students">${rows}</ul>` : '<p class="dp-empty">Nessuna iscrizione per ora.</p>'}</section>`;
+}
+
 const STATUS = { pending: ['In attesa', 'is-pending'], approved: ['Firmato', 'is-approved'], rejected: ['Rifiutato', 'is-rejected'] };
 function certificates(ctx) {
   const { esc, icon, A } = ctx;
@@ -164,6 +222,7 @@ export function renderPanel(ctx, tab) {
   const { content, esc, icon } = ctx;
   S.slug ??= ctx.A.slug;
   const body = tab === 'iscritti' ? enrolled(ctx)
+    : tab === 'avanzamento' ? progressTab(ctx)
     : tab === 'attestati' ? certificates(ctx)
     : tab === 'lezioni' ? `<div class="dp-embed">${ctx.sections.lessons}${ctx.sections.zoom}</div>`
     : tab === 'materiali' ? `<div class="dp-embed">${ctx.sections.materials}</div>`
@@ -233,6 +292,28 @@ export function hydrate(ctx, tab) {
         if (!res.ok) { notify('Non sono riuscito a registrare la decisione. Riprova.'); return; }
         await loadData(ctx); rerender(); notify(approve ? `Attestato firmato: ${cert.dataset.name} può scaricarlo.` : 'Richiesta rifiutata.');
       });
+      return;
+    }
+    const trk = t.closest('[data-dp-tracking]');
+    if (trk) {
+      const turnOn = trk.dataset.dpTracking === 'true';
+      if (turnOn && !confirm('Attivare il seguimento individuale?\n\nFallo solo dopo aver aggiornato l’informativa sulla privacy. Da ora le mail di conferma conterranno il link personale e i partecipanti con il link invieranno i loro progressi.')) return;
+      guard(trk, async () => {
+        const res = await A.api(`${base}/enrollments`, { method: 'PATCH', body: { tracking: turnOn } }).catch(() => ({ ok: false }));
+        if (!res.ok) { notify('Non sono riuscito a cambiare il seguimento.'); return; }
+        await loadData(ctx); rerender(); notify(turnOn ? 'Seguimento attivato.' : 'Seguimento disattivato: i dati già raccolti restano fino alla scadenza.');
+      });
+      return;
+    }
+    const copy = t.closest('[data-dp-copy]');
+    if (copy) {
+      const link = copy.dataset.dpCopy;
+      let ok = false;
+      try { await navigator.clipboard.writeText(link); ok = true; } catch {
+        const ta = Object.assign(document.createElement('textarea'), { value: link }); document.body.append(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch { /* sin portapapeles */ } ta.remove();
+      }
+      notify(ok ? 'Link personale copiato.' : 'Non riesco a copiare: usa i pulsanti WhatsApp o Mail.');
       return;
     }
     const test = t.closest('[data-dp-testmail]');
