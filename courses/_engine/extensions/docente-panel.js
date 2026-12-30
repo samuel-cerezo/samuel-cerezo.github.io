@@ -107,6 +107,11 @@ function enrollBox(ctx) {
     <div class="dp-linkbtns"><a class="btn btn-primary" href="${esc(cfg.url)}" target="_blank" rel="noopener">${icon('globe')} Apri il modulo</a><button type="button" class="btn btn-secondary" data-dp-copy="${esc(cfg.url)}" data-dp-copy-msg="Link di iscrizione copiato.">Copia il link</button><button type="button" class="btn btn-secondary" data-dp-copy="${esc(cfg.invite)}" data-dp-copy-msg="Testo di invito copiato.">Copia il testo di invito</button><a class="btn btn-soft" href="${esc(wa)}" target="_blank" rel="noopener">Condividi su WhatsApp</a></div></section>`;
 }
 
+// Estado del pago: Gratuito (iscritti UIL), In attesa o Ricevuto. Lo marca el docente a mano.
+const payOf = (i) => i.payment ?? (i.uilMember ? 'Gratuito' : i.paidAt ? 'Ricevuto' : 'In attesa');
+const payPill = (i) => { const p = payOf(i); return `<span class="dp-pill dp-pay ${p === 'Ricevuto' ? 'is-yes' : p === 'In attesa' ? 'is-wait' : ''}">${p}</span>`; };
+const waiting = () => (S.enroll?.items ?? []).filter((i) => payOf(i) === 'In attesa').length;
+
 function kpis(ctx) {
   const { content, esc } = ctx;
   const items = S.enroll?.items ?? [];
@@ -116,7 +121,7 @@ function kpis(ctx) {
   const loading = !S.enroll;
   const dash = loading ? '…' : null;
   return `<div class="dp-kpis">
-    ${stat(ctx, 'green', 'book', dash ?? items.length, 'Iscritti', dash ? '' : `<small>${uil} UIL · ${items.length - uil} non iscritti</small>`)}
+    ${stat(ctx, 'green', 'book', dash ?? items.length, 'Iscritti', dash ? '' : `<small>${uil} UIL · ${items.length - uil} non iscritti${waiting() ? ` · ${waiting()} pagamenti in attesa` : ''}</small>`)}
     ${stat(ctx, 'sand', 'calendar', `${open}<em>/${content.total}</em>`, 'Lezioni aperte', `<small>${content.total - open ? `${content.total - open} ancora chiuse` : 'Tutte aperte'}</small>`)}
     ${content.certificates ? stat(ctx, pending ? 'rose' : 'sage', 'check', S.certs ? pending : '…', pending === 1 ? 'Attestato da firmare' : 'Attestati da firmare', S.certs ? `<small>${S.certs.filter((c) => c.status === 'approved').length} già firmati</small>` : '') : stat(ctx, 'off', 'check', 'Non attivo', 'Attestati', '<small>Funzione sospesa</small>')}
     ${stat(ctx, S.enroll?.open ? 'green' : 'sand', 'mail', S.enroll ? (S.enroll.open ? 'Aperte' : 'Chiuse') : '…', 'Iscrizioni', S.enroll ? `<small>${esc(S.enroll.open ? 'Il modulo accetta iscrizioni' : 'Il modulo è chiuso')}</small>` : '')}
@@ -148,6 +153,7 @@ function overview(ctx) {
   const pending = content.certificates ? (S.certs ?? []).filter((c) => c.status === 'pending') : [];
   if (pending.length) todo.push(`<a class="dp-todo dp-todo-hot" href="#docente/attestati">${icon('check')}<span><strong>${pending.length} ${pending.length === 1 ? 'attestato aspetta' : 'attestati aspettano'} la tua firma</strong><small>${pending.slice(0, 3).map((c) => esc(c.name)).join(', ')}${pending.length > 3 ? '…' : ''}</small></span>${icon('arrow')}</a>`);
   if (!content.state?.meetingUrl) todo.push(`<a class="dp-todo" href="#docente/lezioni">${icon('video')}<span><strong>Manca il collegamento Zoom</strong><small>Inseriscilo: compare nella pagina iniziale e nell’aiuto.</small></span>${icon('arrow')}</a>`);
+  if (waiting()) todo.push(`<a class="dp-todo dp-todo-hot" href="#docente/iscritti">${icon('mail')}<span><strong>${waiting()} ${waiting() === 1 ? 'pagamento in attesa' : 'pagamenti in attesa'}</strong><small>Segna «ricevuto» nella lista degli iscritti quando arriva il bonifico.</small></span>${icon('arrow')}</a>`);
   if (S.enroll && !S.enroll.open) todo.push(`<a class="dp-todo" href="#docente/iscritti">${icon('mail')}<span><strong>Le iscrizioni sono chiuse</strong><small>Aprile quando vuoi accettare nuovi iscritti.</small></span>${icon('arrow')}</a>`);
   const closed = content.lessons.length < content.total || (content.state?.released ?? []).length < content.total;
   if (closed && (content.state?.released ?? []).length === 0) todo.push(`<a class="dp-todo" href="#docente/lezioni">${icon('calendar')}<span><strong>Nessuna lezione aperta</strong><small>Apri le lezioni man mano che le affrontate.</small></span>${icon('arrow')}</a>`);
@@ -167,9 +173,9 @@ function overview(ctx) {
 function rowsHtml(ctx) {
   const { esc, icon } = ctx;
   const q = S.q.trim().toLocaleLowerCase('it');
-  const list = [...(S.enroll?.items ?? [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).filter((i) => (S.filter === 'all' || (S.filter === 'uil') === i.uilMember) && (!q || [i.name, i.administration, i.site, i.email, i.phone].join(' ').toLocaleLowerCase('it').includes(q)));
+  const list = [...(S.enroll?.items ?? [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).filter((i) => (S.filter === 'all' || (S.filter === 'uil' ? i.uilMember : S.filter === 'non' ? !i.uilMember : payOf(i) === (S.filter === 'wait' ? 'In attesa' : 'Ricevuto'))) && (!q || [i.name, i.administration, i.site, i.email, i.phone].join(' ').toLocaleLowerCase('it').includes(q)));
   if (!list.length) return `<p class="dp-empty">${S.enroll?.items.length ? 'Nessun risultato con questi filtri.' : 'Nessuna iscrizione per ora.'}</p>`;
-  return `<p class="dp-count">${list.length} ${list.length === 1 ? 'persona' : 'persone'}</p><div class="dp-table-wrap"><table class="dp-table"><thead><tr><th>Cognome e nome</th><th>Amministrazione</th><th>Sede</th><th>Cellulare</th><th>Mail</th><th>UIL</th><th>Iscritto il</th><th><span class="dp-sr">Azioni</span></th></tr></thead><tbody>${list.map((i) => `<tr><td data-label="Nome"><span class="dp-avatar ${i.uilMember ? 'is-uil' : ''}">${esc(initials(i.name))}</span><strong>${esc(i.name)}</strong></td><td data-label="Amministrazione">${esc(i.administration)}</td><td data-label="Sede">${esc(i.site)}</td><td data-label="Cellulare"><a href="tel:${esc(i.phone.replace(/[^+0-9]/g, ''))}">${esc(i.phone)}</a></td><td data-label="Mail"><a href="mailto:${esc(i.email)}">${esc(i.email)}</a></td><td data-label="UIL"><span class="dp-pill ${i.uilMember ? 'is-yes' : ''}">${i.uilMember ? 'Sì' : 'No'}</span></td><td data-label="Iscritto il">${fmtDate(i.createdAt)}</td><td class="dp-actions"><button type="button" class="dp-icon-btn" data-dp-delete="${esc(i.id)}" data-name="${esc(i.name)}" aria-label="Elimina l’iscrizione di ${esc(i.name)}">${icon('file')}<span>Elimina</span></button></td></tr>`).join('')}</tbody></table></div>`;
+  return `<p class="dp-count">${list.length} ${list.length === 1 ? 'persona' : 'persone'}</p><div class="dp-table-wrap"><table class="dp-table"><thead><tr><th>Cognome e nome</th><th>Amministrazione</th><th>Sede</th><th>Cellulare</th><th>Mail</th><th>UIL</th><th>Pagamento</th><th>Iscritto il</th><th><span class="dp-sr">Azioni</span></th></tr></thead><tbody>${list.map((i) => `<tr><td data-label="Nome"><span class="dp-avatar ${i.uilMember ? 'is-uil' : ''}">${esc(initials(i.name))}</span><strong>${esc(i.name)}</strong></td><td data-label="Amministrazione">${esc(i.administration)}</td><td data-label="Sede">${esc(i.site)}</td><td data-label="Cellulare"><a href="tel:${esc(i.phone.replace(/[^+0-9]/g, ''))}">${esc(i.phone)}</a></td><td data-label="Mail"><a href="mailto:${esc(i.email)}">${esc(i.email)}</a></td><td data-label="UIL"><span class="dp-pill ${i.uilMember ? 'is-yes' : ''}">${i.uilMember ? 'Sì' : 'No'}</span></td><td data-label="Pagamento">${payPill(i)}${i.uilMember ? '' : payOf(i) === 'Ricevuto' ? `<button type="button" class="dp-link" data-dp-paid="${esc(i.id)}" data-dp-paid-to="false" data-name="${esc(i.name)}">Annulla</button>` : `<button type="button" class="dp-link" data-dp-paid="${esc(i.id)}" data-dp-paid-to="true" data-name="${esc(i.name)}">Segna ricevuto</button>`}</td><td data-label="Iscritto il">${fmtDate(i.createdAt)}</td><td class="dp-actions"><button type="button" class="dp-icon-btn" data-dp-delete="${esc(i.id)}" data-name="${esc(i.name)}" aria-label="Elimina l’iscrizione di ${esc(i.name)}">${icon('file')}<span>Elimina</span></button></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function enrolled(ctx) {
@@ -185,7 +191,7 @@ function enrolled(ctx) {
     </div></div>
     <p class="dp-state ${e.open ? 'is-open' : ''}"><i></i>Iscrizioni <strong>${e.open ? 'aperte' : 'chiuse'}</strong> · ${e.count} ${e.count === 1 ? 'iscritto' : 'iscritti'}</p>
     <div class="dp-filters"><label class="dp-search">${icon('search')}<input type="search" class="form-field" id="dp-search" placeholder="Cerca per nome, sede, mail…" value="${esc(S.q)}" autocomplete="off"></label>
-      <div class="dp-chips" role="group" aria-label="Filtra">${[['all', 'Tutti'], ['uil', 'Iscritti UIL'], ['non', 'Non iscritti']].map(([k, l]) => `<button type="button" class="dp-chip ${S.filter === k ? 'is-on' : ''}" data-dp-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div></div>
+      <div class="dp-chips" role="group" aria-label="Filtra">${[['all', 'Tutti'], ['uil', 'Iscritti UIL'], ['non', 'Non iscritti'], ['wait', 'Pagamento in attesa'], ['paid', 'Pagamento ricevuto']].map(([k, l]) => `<button type="button" class="dp-chip ${S.filter === k ? 'is-on' : ''}" data-dp-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div></div>
     <div id="dp-rows">${rowsHtml(ctx)}</div>
     <div class="dp-note"><p>${icon('shield')} <span><strong>Dati personali.</strong> L’iscrizione a un sindacato è un dato particolare: scarica la lista solo quando serve. Ogni iscrizione si cancella da sola dopo 180 giorni; qui puoi eliminarla prima.</span></p>
     <p>${icon('mail')} <span>Mail di conferma agli iscritti: ${mail.via && mail.via !== 'nessuno' ? `via ${esc(mail.via)}` : '<b class="dp-ko">nessun invio configurato</b>'}. ${mailLine} <button type="button" class="dp-link" data-dp-testmail>Invia una mail di prova a me</button></span></p></div>
@@ -325,6 +331,16 @@ export function hydrate(ctx, tab) {
         const res = await A.api(`${base}/enrollments`, { method: 'PATCH', body: { open: open.dataset.dpOpen === 'true' } }).catch(() => ({ ok: false }));
         if (!res.ok) { notify('Non sono riuscito a cambiare lo stato delle iscrizioni.'); return; }
         await loadData(ctx); rerender(); notify(open.dataset.dpOpen === 'true' ? 'Iscrizioni aperte.' : 'Iscrizioni chiuse.');
+      });
+      return;
+    }
+    const paid = t.closest('[data-dp-paid]');
+    if (paid) {
+      const to = paid.dataset.dpPaidTo === 'true';
+      guard(paid, async () => {
+        const res = await A.api(`${base}/enrollments/${encodeURIComponent(paid.dataset.dpPaid)}`, { method: 'PATCH', body: { paid: to } }).catch(() => ({ ok: false }));
+        if (!res.ok) { notify('Non sono riuscito a salvare il pagamento.'); return; }
+        await loadData(ctx); rerender(); notify(to ? `Pagamento di ${paid.dataset.name} segnato come ricevuto.` : 'Segno annullato: di nuovo in attesa.');
       });
       return;
     }
