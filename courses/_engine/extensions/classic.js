@@ -73,7 +73,7 @@ function adapt(data) {
       quiz: (l.quiz || []).map((q) => ({ prompt: q.prompt, correct: q.correct, hint: q.hint || '', options: q.options.map((o, i) => ({ label: o, feedback: q.feedback?.[i] || (i === q.correct ? 'Risposta corretta.' : 'Questa non è la risposta giusta: rivedi la lezione e riprova.') })) })),
     };
   });
-  content = { course: { meetingUrl: meeting }, lessons, upcoming: data.upcoming || [], total: lessons.length + (data.upcoming || []).length, canManage: Boolean(data.teacher), state: data.state || null, raw: data };
+  content = { course: { meetingUrl: meeting }, lessons, upcoming: data.upcoming || [], total: lessons.length + (data.upcoming || []).length, canManage: Boolean(data.teacher), state: data.state || null, certificates: data.features?.certificates === true, raw: data };
 }
 
 function zoomEntry(cls = 'btn btn-primary') {
@@ -158,7 +158,7 @@ function renderNavigation() {
   document.getElementById('lesson-navigation').innerHTML = content.lessons.map((l) => `<a class="nav-link ${current.page === 'lesson' && current.id === l.id ? 'active' : ''}" href="#lezione-${l.id}" ${current.page === 'lesson' && current.id === l.id ? 'aria-current="page"' : ''}><span class="nav-num">${String(l.id).padStart(2, '0')}</span><span>${esc(l.shortTitle)}</span>${isDone(l.id) ? `<span class="nav-done" aria-label="Completata">${icon('check')}</span>` : ''}</a>`).join('');
   let tools = document.getElementById('course-tools');
   if (!tools) { tools = document.createElement('div'); tools.id = 'course-tools'; document.querySelector('nav').append(tools); }
-  tools.innerHTML = `<a class="nav-link ${current.page === 'materials' ? 'active' : ''}" href="#materiali">${icon('download')} Materiali e PDF</a><a class="nav-link ${current.page === 'certificate' ? 'active' : ''}" href="#attestato">${icon('check')} Il tuo attestato</a>${A.hasLab ? `<a class="nav-link ${current.page === 'lab' ? 'active' : ''}" href="#laboratorio">${icon('computer')} ${esc(look.lab_nav||'Laboratorio PC')}${labKind === 'sheet' && labIsDone() ? ' <span class="nav-done" title="Completato">✓</span>' : ''}</a>` : ''}${content.canManage ? `<a class="nav-link teacher-link ${current.page === 'slides' ? 'active' : ''}" href="#presentazione">${icon('computer')} Materiale per la presentazione</a>` : ''}<a class="nav-link ${content.canManage ? '' : 'teacher-link '}${current.page === 'admin' ? 'active' : ''}" href="#docente">${icon('pencil')} ${content.canManage ? 'Area docente' : 'Accesso docente'}</a>`;
+  tools.innerHTML = `<a class="nav-link ${current.page === 'materials' ? 'active' : ''}" href="#materiali">${icon('download')} Materiali e PDF</a>${content.certificates ? `<a class="nav-link ${current.page === 'certificate' ? 'active' : ''}" href="#attestato">${icon('check')} Il tuo attestato</a>` : ''}${A.hasLab ? `<a class="nav-link ${current.page === 'lab' ? 'active' : ''}" href="#laboratorio">${icon('computer')} ${esc(look.lab_nav||'Laboratorio PC')}${labKind === 'sheet' && labIsDone() ? ' <span class="nav-done" title="Completato">✓</span>' : ''}</a>` : ''}${content.canManage ? `<a class="nav-link teacher-link ${current.page === 'slides' ? 'active' : ''}" href="#presentazione">${icon('computer')} Materiale per la presentazione</a>` : ''}<a class="nav-link ${content.canManage ? '' : 'teacher-link '}${current.page === 'admin' ? 'active' : ''}" href="#docente">${icon('pencil')} ${content.canManage ? 'Area docente' : 'Accesso docente'}</a>`;
   for (const [selector, active] of [['.home-link', current.page === 'home'], ['.help-link', current.page === 'help']]) {
     const link = document.querySelector(selector);
     link.classList.toggle('active', active);
@@ -267,9 +267,10 @@ function parseRoute() {
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash === 'aiuto') return { page: 'help' };
   if (hash === 'materiali') return { page: 'materials' };
-  const certLink = hash.match(/^attestato\/([A-Za-z0-9_-]{24})$/);
+  const certOff = !content?.certificates; // attestato inactivo: ninguna ruta de attestato (#attestato…) lleva a nada
+  const certLink = certOff ? null : hash.match(/^attestato\/([A-Za-z0-9_-]{24})$/);
   if (certLink) { if (!storage.get(certReqKey(), null)) storage.set(certReqKey(), { id: certLink[1], status: 'pending', name: '' }); return { page: 'certificate' }; }
-  if (hash === 'attestato') return { page: 'certificate' };
+  if (hash === 'attestato' && !certOff) return { page: 'certificate' };
   if (hash === 'laboratorio' && A.hasLab) return { page: 'lab' };
   if (hash === 'pc-lab' && A.hasLab && labKind === 'sheet') return { page: 'pclab' };
   const adminTab = panel.parseTab(hash);
@@ -364,7 +365,7 @@ function quizPage(lesson){
     const item=result?.items[i];
     const selected=item?.selected;
     return `<fieldset class="quiz-question"><legend><span class="question-number">${i+1}</span><span>${esc(q.prompt)}</span></legend><div class="quiz-options">${q.options.map((o,n)=>`<label class="quiz-option ${item?.states[n]||''}"><input type="radio" name="question-${i}" value="${n}" ${a.answers[i]===n?'checked':''} ${a.checked?'disabled':''}><span class="option-letter">${'ABCD'[n]}</span><span class="option-text">${esc(o.label)}${a.checked&&n===q.correct?'<strong class="option-status">✓ Risposta da ricordare</strong>':a.checked&&selected===n&&!item.ok?'<strong class="option-status">La tua risposta</strong>':''}</span></label>`).join('')}</div>${a.checked?`<div class="quiz-feedback ${item.ok?'positive':'explain'}"><strong>${item.ok?'Il concetto è chiaro.':selected===null?'Rivediamo questo passaggio.':'Proviamo a ragionarci insieme.'}</strong><p>${esc(selected===null?q.options[q.correct].feedback:q.options[selected].feedback)}</p>${selected!==null&&!item.ok?`<p>${esc(q.options[q.correct].feedback)}</p>`:''}</div>`:`<details class="quiz-hint"><summary>Un piccolo aiuto</summary><p>${esc(q.hint)}</p></details>`}</fieldset>`;
-  }).join('')}<div class="quiz-actions">${a.checked?`<div class="quiz-summary" role="status"><strong>Ripasso completato</strong><span>Concetti riconosciuti: ${result.score} su ${result.total}. Puoi rivedere le spiegazioni o riprovare.${questions.some((_,i)=>!Number.isInteger(a.answers[i]))?' Per l’attestato servono risposte a tutte le domande: riprova.':''}</span></div><button type="button" class="btn btn-primary" data-review-retry="${lesson.id}">Riprova il ripasso</button><a class="btn btn-secondary" href="#lezione-${lesson.id}">Torna alla lezione</a>`:'<button class="btn btn-primary" type="submit">Controlla le risposte</button><p>Il ripasso non blocca l’accesso alle altre lezioni.</p>'}</div></form>`;
+  }).join('')}<div class="quiz-actions">${a.checked?`<div class="quiz-summary" role="status"><strong>Ripasso completato</strong><span>Concetti riconosciuti: ${result.score} su ${result.total}. Puoi rivedere le spiegazioni o riprovare.${content.certificates&&questions.some((_,i)=>!Number.isInteger(a.answers[i]))?' Per l’attestato servono risposte a tutte le domande: riprova.':''}</span></div><button type="button" class="btn btn-primary" data-review-retry="${lesson.id}">Riprova il ripasso</button><a class="btn btn-secondary" href="#lezione-${lesson.id}">Torna alla lezione</a>`:'<button class="btn btn-primary" type="submit">Controlla le risposte</button><p>Il ripasso non blocca l’accesso alle altre lezioni.</p>'}</div></form>`;
 }
 
 // ---------- attestato de finalización ----------
@@ -387,6 +388,7 @@ function certificateStatus() {
   return { ...status, lessons };
 }
 function certificateTeaser() {
+  if (!content.certificates) return '';
   const ok = certificateStatus().ok;
   return `<aside class="bottom-note certificate-note">${icon('check')}<div><strong>${ok ? 'Il tuo attestato è pronto!' : 'Attestato di partecipazione'}</strong><p>${ok ? 'Hai completato tutti i quiz e il laboratorio: scarica il tuo attestato in PDF.' : 'Rispondi ai quiz di ogni lezione e completa il laboratorio: poi potrai scaricare il tuo attestato.'}</p></div><a href="#attestato">${ok ? 'Scarica l’attestato' : 'Vedi i requisiti'}</a></aside>`;
 }

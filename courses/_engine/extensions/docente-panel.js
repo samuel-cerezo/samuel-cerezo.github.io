@@ -27,6 +27,9 @@ const csvName = () => {
   return `iscritti-corso_${p.day}${p.month}${p.year}_${p.hour}${p.minute}${p.second}.csv`;
 };
 
+/** Solo para pruebas: carga datos de ejemplo sin pasar por la red. */
+export function _setDataForTest({ enroll = null, certs = null, progress = {} } = {}) { Object.assign(S, { enroll, certs, progress, slug: 'corso', loadedAt: Date.now() }); }
+
 export function parseTab(hash) {
   const m = /^docente(?:\/([a-z]+))?$/.exec(hash);
   if (!m) return null;
@@ -69,13 +72,13 @@ function kpis(ctx) {
   return `<div class="dp-kpis">
     ${stat(ctx, 'green', 'book', dash ?? items.length, 'Iscritti', dash ? '' : `<small>${uil} UIL · ${items.length - uil} non iscritti</small>`)}
     ${stat(ctx, 'sand', 'calendar', `${open}<em>/${content.total}</em>`, 'Lezioni aperte', `<small>${content.total - open ? `${content.total - open} ancora chiuse` : 'Tutte aperte'}</small>`)}
-    ${stat(ctx, pending ? 'rose' : 'sage', 'check', S.certs ? pending : '…', pending === 1 ? 'Attestato da firmare' : 'Attestati da firmare', S.certs ? `<small>${S.certs.filter((c) => c.status === 'approved').length} già firmati</small>` : '')}
+    ${content.certificates ? stat(ctx, pending ? 'rose' : 'sage', 'check', S.certs ? pending : '…', pending === 1 ? 'Attestato da firmare' : 'Attestati da firmare', S.certs ? `<small>${S.certs.filter((c) => c.status === 'approved').length} già firmati</small>` : '') : stat(ctx, 'off', 'check', 'Non attivo', 'Attestati', '<small>Funzione sospesa</small>')}
     ${stat(ctx, S.enroll?.open ? 'green' : 'sand', 'mail', S.enroll ? (S.enroll.open ? 'Aperte' : 'Chiuse') : '…', 'Iscrizioni', S.enroll ? `<small>${esc(S.enroll.open ? 'Il modulo accetta iscrizioni' : 'Il modulo è chiuso')}</small>` : '')}
   </div>`;
 }
 
 function tabBar(ctx, tab) {
-  const pending = (S.certs ?? []).filter((c) => c.status === 'pending').length;
+  const pending = ctx.content.certificates ? (S.certs ?? []).filter((c) => c.status === 'pending').length : 0;
   return `<nav class="dp-tabs" aria-label="Sezioni dell’area docente">${TABS.map((t) => `<a class="dp-tab ${t.id === tab ? 'is-active' : ''}" href="#docente/${t.id}" ${t.id === tab ? 'aria-current="page"' : ''}>${ctx.icon(t.icon)}<span>${t.label}</span>${t.id === 'iscritti' && S.enroll ? `<b>${S.enroll.items.length}</b>` : ''}${t.id === 'attestati' && pending ? `<b class="dp-alert">${pending}</b>` : ''}</a>`).join('')}</nav>`;
 }
 
@@ -96,7 +99,7 @@ function overview(ctx) {
   const uil = items.filter((i) => i.uilMember).length;
   const pct = items.length ? Math.round((uil / items.length) * 100) : 0;
   const todo = [];
-  const pending = (S.certs ?? []).filter((c) => c.status === 'pending');
+  const pending = content.certificates ? (S.certs ?? []).filter((c) => c.status === 'pending') : [];
   if (pending.length) todo.push(`<a class="dp-todo dp-todo-hot" href="#docente/attestati">${icon('check')}<span><strong>${pending.length} ${pending.length === 1 ? 'attestato aspetta' : 'attestati aspettano'} la tua firma</strong><small>${pending.slice(0, 3).map((c) => esc(c.name)).join(', ')}${pending.length > 3 ? '…' : ''}</small></span>${icon('arrow')}</a>`);
   if (!content.state?.meetingUrl) todo.push(`<a class="dp-todo" href="#docente/lezioni">${icon('video')}<span><strong>Manca il collegamento Zoom</strong><small>Inseriscilo: compare nella pagina iniziale e nell’aiuto.</small></span>${icon('arrow')}</a>`);
   if (S.enroll && !S.enroll.open) todo.push(`<a class="dp-todo" href="#docente/iscritti">${icon('mail')}<span><strong>Le iscrizioni sono chiuse</strong><small>Aprile quando vuoi accettare nuovi iscritti.</small></span>${icon('arrow')}</a>`);
@@ -110,7 +113,7 @@ function overview(ctx) {
     <section class="dp-card"><h2>Iscrizioni, ultimi 14 giorni</h2>${S.enroll ? barChart(items) : '<p class="dp-empty">Caricamento…</p>'}</section>
     <section class="dp-card dp-wide"><h2>Percorso del corso</h2><p class="dp-sub">Le lezioni aperte sono visibili ai partecipanti.</p>${roadmap}</section>
     <section class="dp-card dp-wide"><div class="dp-card-head"><h2>Ultime iscrizioni</h2><a href="#docente/iscritti">Vedi tutti ${icon('arrow')}</a></div>${recent.length ? `<ul class="dp-people">${recent.map((i) => `<li><span class="dp-avatar ${i.uilMember ? 'is-uil' : ''}">${esc(initials(i.name))}</span><div><strong>${esc(i.name)}</strong><small>${esc(i.administration)} · ${esc(i.site)}</small></div><time>${fmtDate(i.createdAt)}</time></li>`).join('')}</ul>` : `<p class="dp-empty">${S.enroll ? 'Nessuna iscrizione per ora.' : 'Caricamento…'}</p>`}</section>
-    <section class="dp-card dp-wide ${S.enroll?.tracking ? '' : 'dp-soon'}"><div class="dp-card-head"><h2>Avanzamento dei partecipanti</h2><a href="#docente/avanzamento">${icon('arrow')} Apri</a></div>${S.enroll?.tracking ? `<p class="dp-sub">${Object.keys(S.progress).length} su ${items.length} partecipanti hanno aperto il loro link personale.</p>` : '<p>Il seguimento individuale non è attivo. Quando lo attivi vedrai fin dove è arrivato ciascuno e dove sbaglia di più nei quiz.</p>'}</section>
+    <section class="dp-card dp-wide ${S.enroll?.tracking ? '' : 'dp-soon'}"><div class="dp-card-head"><h2>Avanzamento dei partecipanti</h2>${S.enroll?.tracking ? `<a href="#docente/avanzamento">${icon('arrow')} Apri</a>` : ''}</div>${S.enroll?.tracking ? `<p class="dp-sub">${Object.keys(S.progress).length} su ${items.length} partecipanti hanno aperto il loro link personale.</p>` : '<p><strong>Non attivo.</strong> Nessun dato di avanzamento viene raccolto.</p>'}</section>
   </div>`;
 }
 
@@ -175,8 +178,12 @@ function progressTab(ctx) {
   if (!S.enroll) return '<section class="dp-card"><p class="dp-empty">Caricamento…</p></section>';
   const on = S.enroll.tracking === true;
   const items = S.enroll.items;
+  if (!on) {
+    const saved = Object.keys(S.progress).length;
+    return `<section class="dp-card dp-off"><h2>Seguimento individuale</h2><p class="dp-sub"><strong>Non attivo.</strong> Non viene raccolto nessun dato di avanzamento, i link personali non sono in uso e le mail di conferma non li contengono.${saved ? ` Sono già salvati i dati di ${saved} ${saved === 1 ? 'persona' : 'persone'}: restano com’erano e non vengono cancellati.` : ''}</p></section>`;
+  }
   const withData = items.filter((i) => S.progress[i.id]).length;
-  const head = `<section class="dp-card dp-track ${on ? 'is-on' : ''}"><div class="dp-card-head"><div><h2>Seguimento individuale</h2><p class="dp-sub">${on ? `<strong>Attivo.</strong> I partecipanti che aprono il loro link personale inviano a che punto sono e i risultati dei quiz. ${withData} su ${items.length} hanno già aperto il link.` : '<strong>Non attivo.</strong> Nessun dato di avanzamento viene raccolto. Attivalo solo dopo aver aggiornato e pubblicato l’informativa sulla privacy.'}</p></div><button type="button" class="btn ${on ? 'btn-secondary' : 'btn-primary'}" data-dp-tracking="${on ? 'false' : 'true'}">${on ? 'Disattiva il seguimento' : 'Attiva il seguimento'}</button></div>
+  const head = `<section class="dp-card dp-track ${on ? 'is-on' : ''}"><div class="dp-card-head"><div><h2>Seguimento individuale</h2><p class="dp-sub">${on ? `<strong>Attivo.</strong> I partecipanti che aprono il loro link personale inviano a che punto sono e i risultati dei quiz. ${withData} su ${items.length} hanno già aperto il link.` : '<strong>Non attivo.</strong> Nessun dato di avanzamento viene raccolto. Attivalo solo dopo aver aggiornato e pubblicato l’informativa sulla privacy.'}</p></div><button type="button" class="btn btn-secondary" data-dp-tracking="false">Disattiva il seguimento</button></div>
     <p class="dp-note-inline">${icon('shield')} Chi entra nell’aula senza il link personale resta anonimo e non compare qui. Il link è personale: chi lo inoltra permette ad altri di entrare al posto del partecipante.</p></section>`;
   const rows = items.map((i) => {
     const st = studentStats(ctx, i);
@@ -201,6 +208,7 @@ function progressTab(ctx) {
 const STATUS = { pending: ['In attesa', 'is-pending'], approved: ['Firmato', 'is-approved'], rejected: ['Rifiutato', 'is-rejected'] };
 function certificates(ctx) {
   const { esc, icon, A } = ctx;
+  if (!ctx.content.certificates) return `<section class="dp-card dp-off"><h2>Attestati di partecipazione</h2><p class="dp-sub"><strong>Non attivo.</strong> Gli attestati sono sospesi: i partecipanti non vedono nessuna voce né possono chiederli.${S.certs?.length ? ` Le ${S.certs.length} richieste già registrate restano salvate e non vengono toccate.` : ''}</p></section>`;
   if (!S.certs) return `<section class="dp-card"><p class="dp-empty">Caricamento degli attestati…</p></section>`;
   const order = { pending: 0, approved: 1, rejected: 2 };
   const list = [...S.certs].sort((a, b) => order[a.status] - order[b.status] || String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -296,8 +304,7 @@ export function hydrate(ctx, tab) {
     }
     const trk = t.closest('[data-dp-tracking]');
     if (trk) {
-      const turnOn = trk.dataset.dpTracking === 'true';
-      if (turnOn && !confirm('Attivare il seguimento individuale?\n\nFallo solo dopo aver aggiornato l’informativa sulla privacy. Da ora le mail di conferma conterranno il link personale e i partecipanti con il link invieranno i loro progressi.')) return;
+      const turnOn = false; // desde el panel solo se puede APAGAR; encenderlo es una decisión explícita (no por un clic)
       guard(trk, async () => {
         const res = await A.api(`${base}/enrollments`, { method: 'PATCH', body: { tracking: turnOn } }).catch(() => ({ ok: false }));
         if (!res.ok) { notify('Non sono riuscito a cambiare il seguimento.'); return; }
